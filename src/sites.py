@@ -44,7 +44,7 @@ engine = create_engine(BD) if BD else None
 if engine is None:
     raise RuntimeError("ERRO: Banco de dados não configurado.")
 with engine.begin() as conexao:
-    conexao.execute(text('ALTER TABLE "clientes" ADD COLUMN IF NOT EXISTS telefone TEXT'))
+    conexao.execute(text('ALTER TABLE "clientes" ADD COLUMN IF NOT EXISTS celular TEXT'))
     conexao.execute(text('ALTER TABLE "clientes" ADD COLUMN IF NOT EXISTS email TEXT'))
     # id do totem e so um numero de enfeite (um totem por tipo, de cada vez) --
     # quem identifica de verdade e o tipo, por isso o UNIQUE fica nele, nao no id.
@@ -319,7 +319,7 @@ def tratarDadosRfid():
                 return {"estado": "erro", "mensagem": "RFID ja cadastrado. Aproxime outro cartao."}, 409
             
 
-            comando = text('INSERT INTO "clientes" (nome, cpf, telefone, email, link, rfid) '
+            comando = text('INSERT INTO "clientes" (nome, cpf, celular, email, link, rfid) '
             "VALUES (:nome, :cpf, :telefone, :email, :link, :rfid)")
             resultado = conexao.execute(comando, {"nome": session["nome"], "cpf": session["cpf"], "telefone": session.get("telefone", ""), "email": session.get("email", ""), "link": session["link"], "rfid": uid})
 
@@ -359,7 +359,7 @@ def editarUsuario(cpf):
     try:
         with engine.begin() as conexao:
             usuario = conexao.execute(
-                text('SELECT nome, cpf, telefone, email FROM "clientes" WHERE cpf = :cpf'),
+                text('SELECT nome, cpf, celular, email FROM "clientes" WHERE cpf = :cpf'),
                 {"cpf": cpf},
             ).mappings().first()
 
@@ -382,7 +382,7 @@ def editarUsuario(cpf):
                 dados["cpf_original"] = cpf
                 conexao.execute(
                     text('UPDATE "clientes" SET nome = :nome, cpf = :cpf, '
-                         'telefone = :telefone, email = :email WHERE cpf = :cpf_original'),
+                         'celular = :telefone, email = :email WHERE cpf = :cpf_original'),
                     dados,
                 )
     except IntegrityError:
