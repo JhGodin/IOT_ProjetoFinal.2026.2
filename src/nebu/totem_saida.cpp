@@ -1,7 +1,6 @@
 #include "totem_saida.h"
 
 #include <GFButton.h>
-#include <stdlib.h>
 
 #include "aviso.h"
 #include "equipe.h"
@@ -9,9 +8,13 @@
 #include "../credenciais/pinos.h"
 #include "telas.h"
 
-static const uint32_t TIMEOUT_PAGAMENTO_MS = 60000;
-static const uint32_t TIMEOUT_DESPEDIDA_MS = 15000;
-static const uint32_t TIMEOUT_QR_CODE_MS = 5000;
+static const uint32_t TIMEOUT_PAGAMENTO_MS = 120000;
+static const uint32_t TIMEOUT_DESPEDIDA_MS = 30000;
+// A volta inteira cabe aqui: publicar o pedido, o servidor criar a cobranca no
+// gateway (chamada HTTP, a parte lenta) e os dois topicos voltarem. 10 s nao
+// davam, e um timeout curto demais nao falha de forma visivel -- so deixa a
+// tela parada em "Passe seu RFID" como se nada tivesse sido lido.
+static const uint32_t TIMEOUT_QR_CODE_MS = 25000;
 static const int ID_TOTEM = 1;
 
 static SaidaEstado estado = SaidaEstado::AguardandoRFID;
@@ -79,20 +82,28 @@ void totemSaidaLoop()
       break; // nenhum chip agora: volta no próximo loop
 
     userAtual = user;
-    const uint64_t cpfCnpj = strtoull(userAtual.cpfCnpj.c_str(), nullptr, 10); // TODO: enviar como string
-    const String valor(userAtual.divida, 2);
-
-    if (!equipeMqttEnviarPedidoPix(valor, cpfCnpj, ID_TOTEM))
-      break;
     pixAtual = "";
     pagamentoAtual = "";
+
+    // Quem não consumiu nada não tem o que pagar: pedir uma cobrança de
+    // R$ 0,00 só faria o gateway recusar, e aí nenhum QR voltaria e a pessoa
+    // ficaria presa na tela de "Passe seu RFID" sem poder sair.
+    if (userAtual.divida <= 0) {
+      Serial.println("Saída: " + userAtual.name + " não deve nada");
+      entra(SaidaEstado::Despedida);
+      break;
+    }
+
+    const String valor(userAtual.divida, 2);
+
+    if (!equipeMqttEnviarPedidoPix(valor, userAtual.cpfCnpj, userAtual.name,
+                                   ID_TOTEM))
+      break;
     if (!equipeMqttAguardarQrCode(ID_TOTEM, TIMEOUT_QR_CODE_MS, pixAtual,
                                   pagamentoAtual))
-      break;
-    if (pixAtual.length() == 0 || pagamentoAtual.length() == 0)
-      break; // servidor não respondeu: tenta de novo no próximo loop
+      break; // servidor não respondeu (QR e/ou paymentID): tenta de novo
 
-    Serial.println("Saída: " + userAtual.name + " deve " + String(userAtual.divida, 2));
+    Serial.println("Saída: " + userAtual.name + " deve " + valor);
     entra(SaidaEstado::MostrandoPix);
     break;
   }
@@ -101,13 +112,22 @@ void totemSaidaLoop()
   {
     if (pagamentoConfirmado(pagamentoAtual))
     {
+      // Avisa o servidor pra apagar os consumos: sem isso a dívida fica no
+      // banco e é cobrada de novo na próxima passada da pulseira. Se a rede
+      // falhar justo aqui, a pessoa já pagou e a dívida sobra -- por isso o
+      // log, que é a única pista de que precisa ser limpada à mão.
+      if (!equipeMqttAvisarDividaPaga(userAtual.uid))
+        Serial.println("ATENÇÃO: pagou mas não deu pra avisar o servidor, "
+                       "dívida de " + userAtual.uid + " continua no banco");
       entra(SaidaEstado::Despedida);
     }
-    else if (passou(TIMEOUT_PAGAMENTO_MS))
+    else if (botao().wasPressed() || passou(TIMEOUT_PAGAMENTO_MS))
     {
       // DECISÃO DA EQUIPE: por ora só libera o totem e a dívida continua na
       // pulseira. Se a saída tiver catraca, isso aqui tem que avisar alguém.
       Serial.println("Pagamento não recebido: liberando o totem");
+      pixAtual = "";
+      pagamentoAtual = "";
       entra(SaidaEstado::AguardandoRFID);
     }
     break;
@@ -123,5 +143,3 @@ void totemSaidaLoop()
   }
   }
 }
-
-SaidaEstado totemSaidaEstado() { return estado; }

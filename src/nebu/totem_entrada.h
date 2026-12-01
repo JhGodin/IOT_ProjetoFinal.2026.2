@@ -8,7 +8,7 @@
 // o totem só anuncia "essa pulseira passou aqui agora" (ver equipe.h).
 //
 //   AguardandoChegada --(UID publicado)--> AguardandoConfirmacao
-//   AguardandoConfirmacao --(botão | 30 s)--> AguardandoChegada
+//   AguardandoConfirmacao --(botão | 60 s)--> AguardandoChegada
 // ---------------------------------------------------------------------------
 
 enum class EntradaEstado : uint8_t {
@@ -18,5 +18,3 @@ enum class EntradaEstado : uint8_t {
 
 void totemEntradaBegin();
 void totemEntradaLoop();
-
-EntradaEstado totemEntradaEstado();

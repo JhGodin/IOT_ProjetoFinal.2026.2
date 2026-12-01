@@ -1,7 +1,5 @@
 #include "../equipe.h"
 
-#include <ArduinoJson.h>
-
 #include "equipe_mqtt.h"
 #include "equipe_rfid.h"
 
@@ -13,9 +11,8 @@
 // erro, então o comportamento visível sem servidor nenhum é idêntico ao
 // stub.
 
-static const uint32_t TIMEOUT_USUARIO_MS  = 2000;
-static const uint32_t TIMEOUT_PIX_MS      = 5000;
-static const uint32_t TIMEOUT_CARDAPIO_MS = 3000;
+static const uint32_t TIMEOUT_USUARIO_MS  = 4000;
+static const uint32_t TIMEOUT_CARDAPIO_MS = 6000;
 
 bool lerTag(String &uid) {
   return rfidLerUID(uid);
@@ -61,37 +58,8 @@ bool lerUsuario(User &user) {
   return true;
 }
 
-String pixCobranca(const User &user) {
-  // O valor é a dívida que o servidor já devolveu em lerUsuario(); o totem só
-  // pede o PIX pelo uid, quem calcula quanto cobrar é o servidor.
-  String tmp;
-  JsonDocument doc;
-  doc["uid"]    = user.uid;
-  doc["nome"]   = user.name;
-  doc["divida"] = user.divida;
-  serializeJson(doc, tmp);
-
-  if (!equipeMqttPedir(TOPICO_PIX_PEDIDO, tmp)) return "";
-
-  String json;
-  if (!equipeMqttAguardar(TOPICO_PIX_RESPOSTA, user.uid, TIMEOUT_PIX_MS, json)) {
-    return "";
-  }
-  return jsonCampo(json, "payload");
-}
-
 bool pagamentoConfirmado(const String &idPagamento) {
   return equipeMqttPagamentoConfirmado(idPagamento);
-}
-
-String linkCardapio(const User &user) {
-  if (!equipeMqttPedir(TOPICO_CARDAPIO_PEDIDO, user.uid)) return "";
-
-  String json;
-  if (!equipeMqttAguardar(TOPICO_CARDAPIO_RESPOSTA, user.uid, TIMEOUT_CARDAPIO_MS, json)) {
-    return "";
-  }
-  return jsonCampo(json, "link");
 }
 
 bool buscarComida(String &nome, String &link) {

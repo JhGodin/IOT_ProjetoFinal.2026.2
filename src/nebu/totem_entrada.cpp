@@ -10,9 +10,9 @@
 // --- Configuração -----------------------------------------------------------
 
 /// PLACEHOLDER: página de cadastro do site, mostrada enquanto espera alguém.
-static const char LINK_CADASTRO[] = "http://127.0.0.1:5000";
+static const char LINK_CADASTRO[] = "http://192.168.1.245:5000";
 
-static const uint32_t TIMEOUT_CONFIRMACAO_MS = 30000;
+static const uint32_t TIMEOUT_CONFIRMACAO_MS = 60000;
 
 // --- Estado -----------------------------------------------------------------
 
@@ -85,5 +85,3 @@ void totemEntradaLoop() {
     }
   }
 }
-
-EntradaEstado totemEntradaEstado() { return estado; }

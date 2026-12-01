@@ -36,6 +36,13 @@ void telaBootConfiguracao(const String &ssid) {
   telaTermina(true);
 }
 
+/// Desenhada no lugar de uma tela de QR quando o QR não cabe/não dá pra gerar.
+static void telaErro(const String &oque) {
+  textoCentrado(FONTE_MEDIA, 60, "Erro no " + oque);
+  textoCentrado(FONTE_PEQUENA, 84, "Procure a organização");
+  telaTermina(true);
+}
+
 // ---------------------------------------------------------------------------
 // Entrada
 // ---------------------------------------------------------------------------
@@ -78,15 +85,10 @@ void telaSaidaPassaRFID() {
 void telaSaidaPix(const String &conteudoQR) {
   telaComeca();
 
-  // Painel de 128 px de altura: o copia-e-cola PIX inteiro (150-250 chars)
-  // NÃO cabe de forma escaneável. Por isso pixCobranca() tem que devolver uma
-  // URL curta que redireciona para o pagamento. qrAjustado() devolve false e
-  // loga o tamanho necessário se alguém mandar o payload inteiro.
+  // QR quadrado, do tamanho da altura do painel menos a margem.
   const int16_t lado = telaAltura() - 2 * 6;
   if (!qrAjustado(conteudoQR, 6, 6, lado)) {
-    textoCentrado(FONTE_MEDIA, 60, "Erro no pagamento");
-    textoCentrado(FONTE_PEQUENA, 84, "Procure a organização");
-    telaTermina(true);
+    telaErro("pagamento");
     return;
   }
 
@@ -121,20 +123,38 @@ void telaComidaPassaRFID() {
 void telaComidaCardapio(const String &linkCardapio, const String &nome) {
   telaComeca();
 
+  // QR da altura do painel menos a margem, igual telaSaidaPix -- não a caixa
+  // de QR_LADO das outras telas. O link do cardápio dá um QR de 29 módulos, e
+  // qrAjustado() conta 3 módulos de borda de cada lado *multiplicados pela
+  // escala*: 3 * (29 + 6) = 105 px. Em QR_LADO (86) ele cai para escala 2, ou
+  // seja 2 px por módulo, denso demais para a câmera de um celular pegar.
+  //
+  // MARGEM é 4 e não 6 de propósito: um IP mais comprido no link (um
+  // 192.168.100.123 em vez do 10.0.0.5) passa dos 53 bytes da versão 3 e vai
+  // para a 4, 33 módulos. Aí a escala 3 pede 3 * (33 + 6) = 117 px, que cabe
+  // em 120 (margem 4) e não cabe em 116 (margem 6).
+  const int16_t MARGEM = 4;
+  const int16_t lado   = telaAltura() - 2 * MARGEM;
+
   // O link já vem com o ID do usuário dentro, então este QR é só dele: o
   // pedido feito no celular sai no nome certo sem ninguém digitar login.
-  if (!qrAjustado(linkCardapio, QR_X, QR_Y, QR_LADO)) {
-    textoCentrado(FONTE_MEDIA, 60, "Erro no cardápio");
-    textoCentrado(FONTE_PEQUENA, 84, "Procure a organização");
-    telaTermina(true);
+  if (!qrAjustado(linkCardapio, MARGEM, MARGEM, lado)) {
+    telaErro("cardápio");
     return;
   }
 
-  textoCentrado(FONTE_MEDIA, 24, nome.length() ? ("Oi, " + nome + "!") : "Nosso cardápio");
+  const int16_t colTexto = MARGEM + lado + 10;
 
-  textoCentradoEntre(FONTE_PEQUENA, COL_DIR, telaLargura(), 70,
+  // Só o primeiro nome: a coluna de texto que sobra ao lado do QR tem 162 px
+  // e um nome completo em FONTE_MEDIA passa do fim do painel.
+  const int    espaco   = nome.indexOf(' ');
+  const String primeiro = espaco > 0 ? nome.substring(0, espaco) : nome;
+
+  textoCentradoEntre(FONTE_MEDIA, colTexto, telaLargura(), 58,
+                     primeiro.length() ? ("Oi, " + primeiro + "!") : "Cardápio");
+  textoCentradoEntre(FONTE_PEQUENA, colTexto, telaLargura(), 82,
                      "Escaneie e peça");
-  textoCentradoEntre(FONTE_PEQUENA, COL_DIR, telaLargura(), 90,
+  textoCentradoEntre(FONTE_PEQUENA, colTexto, telaLargura(), 100,
                      "pelo celular");
 
   telaTermina(true);

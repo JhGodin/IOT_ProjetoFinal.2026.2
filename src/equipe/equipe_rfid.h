@@ -13,6 +13,12 @@
 
 void rfidBegin();
 
+/// Apaga o LED de confirmação quando o tempo dele acaba. Chamar a cada volta
+/// do loop (main.cpp), não só nos estados que leem o RFID: o totem sai do
+/// estado de leitura logo depois de um chip ser lido, e sem isso o LED ficaria
+/// aceso até a próxima leitura.
+void rfidLoop();
+
 /// UID no mesmo formato que ESP_login.cpp já publica em totem/rfid
 /// ("04 0A B2 1C"). false = nenhum chip presente agora.
 bool rfidLerUID(String &uid);

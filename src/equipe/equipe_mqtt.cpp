@@ -36,12 +36,16 @@ struct SlotResposta
 
 static SlotResposta slots[] = {
     {TOPICO_USUARIO_RESPOSTA, "", false},
-    {TOPICO_PIX_RESPOSTA, "", false},
     {TOPICO_CARDAPIO_RESPOSTA, "", false},
-    {TOPICO_PALCO_SHOWS, "", false},
+    {TOPICO_PAYMENT_ID, "", false},
     {topicoPaymentQrCode, "", false},
 };
 static const size_t N_SLOTS = sizeof(slots) / sizeof(slots[0]);
+
+/// Última resposta ainda não consumida para esse tópico. true só uma vez por
+/// mensagem nova; chamadas seguintes devolvem false até a próxima chegar.
+/// So usada aqui dentro, por isso nao esta no equipe_mqtt.h.
+static bool equipeMqttResposta(const char *topicoResposta, String &jsonRecebido);
 
 static void aoChegarMensagem(String topico, String payload)
 {
@@ -104,8 +108,14 @@ void equipeMqttLoop()
 
   if (!mqtt.connected())
   {
-    // Uma tentativa por volta do loop — nunca bloqueia esperando conectar.
-    if (mqtt.connect(clienteId, MQTT_USUARIO, MQTT_SENHA))
+    // DEPURACAO: bracketing connect() -- se travar por minutos, so um destes
+    // dois prints vai aparecer (o de antes, nao o de depois), apontando pra
+    // dentro da chamada (provavelmente resolucao de DNS de mqtt.janks.dev.br,
+    // que nao tem timeout curto garantido).
+    Serial.println("MQTT: chamando connect()...");
+    bool conectou = mqtt.connect(clienteId, MQTT_USUARIO, MQTT_SENHA);
+    Serial.println("MQTT: connect() retornou " + String(conectou));
+    if (conectou)
     {
       for (size_t i = 0; i < N_SLOTS; i++)
       {
@@ -131,7 +141,8 @@ void equipeMqttLoop()
   mqtt.loop();
 }
 
-bool equipeMqttEnviarPedidoPix(const String &value, uint64_t cpfCnpj, int idTotem)
+bool equipeMqttEnviarPedidoPix(const String &value, const String &cpfCnpj,
+                               const String &nome, int idTotem)
 {
   snprintf(topicoPaymentQrCode, sizeof(topicoPaymentQrCode),
            "paymentQrCode/%d", idTotem);
@@ -141,9 +152,14 @@ bool equipeMqttEnviarPedidoPix(const String &value, uint64_t cpfCnpj, int idTote
   if (!equipeMqttPronto())
     return false;
 
+  // Limpa os DOIS slots desta cobranca, nao so o do QR: um paymentID que
+  // chegou depois do timeout da pessoa anterior continuaria marcado como
+  // "novo" e seria lido como se fosse desta cobranca -- a pessoa pagaria o
+  // QR certo e o totem ficaria esperando a confirmacao de um id alheio.
   for (size_t i = 0; i < N_SLOTS; i++)
   {
-    if (strcmp(slots[i].topico, topicoPaymentQrCode) == 0)
+    if (strcmp(slots[i].topico, topicoPaymentQrCode) == 0 ||
+        strcmp(slots[i].topico, TOPICO_PAYMENT_ID) == 0)
     {
       slots[i].payload = "";
       slots[i].novo = false;
@@ -159,12 +175,8 @@ bool equipeMqttEnviarPedidoPix(const String &value, uint64_t cpfCnpj, int idTote
   doc["id_totem"] = idTotem;
 
   JsonObject customer = doc["customer"].to<JsonObject>();
-  customer["name"] = "Cliente Teste";
-
-  char cpfCnpjTexto[21];
-  snprintf(cpfCnpjTexto, sizeof(cpfCnpjTexto), "%llu",
-           static_cast<unsigned long long>(cpfCnpj));
-  customer["cpfCnpj"] = cpfCnpjTexto;
+  customer["name"] = nome;
+  customer["cpfCnpj"] = cpfCnpj;
 
   String json;
   serializeJson(doc, json);
@@ -190,44 +202,26 @@ bool equipeMqttAguardarQrCode(int idTotem, uint32_t timeoutMs, String &qrCode,
 
   if (!mqtt.subscribe(topicoPaymentQrCode))
     return false;
+  if (!mqtt.subscribe(TOPICO_PAYMENT_ID))
+    return false;
+
+  qrCode = "";
+  idPagamento = "";
 
   const uint32_t comeco = millis();
   while (millis() - comeco < timeoutMs)
   {
     equipeMqttLoop();
 
-    String resposta;
-    if (equipeMqttResposta(topicoPaymentQrCode, resposta))
+    // Duas mensagens cruas (nao-JSON) publicadas juntas, em topicos
+    // separados: o "copia e cola" do PIX e o ID da cobranca. Nenhuma tem
+    // "uid" pra casar uma com a outra -- so dá pra esperar as duas chegarem
+    // dentro do mesmo timeout.
+    if (qrCode.length() == 0) equipeMqttResposta(topicoPaymentQrCode, qrCode);
+    if (idPagamento.length() == 0) equipeMqttResposta(TOPICO_PAYMENT_ID, idPagamento);
+
+    if (qrCode.length() > 0 && idPagamento.length() > 0)
     {
-      JsonDocument doc;
-      DeserializationError erro = deserializeJson(doc, resposta);
-      if (erro)
-      {
-        Serial.println("paymentQrCode: esperado JSON com QR e ID do pagamento");
-        return false;
-      }
-
-      // Formato recomendado pelo fluxo que cria a cobranca:
-      // {"paymentId":"pay_...","payload":"000201..."}
-      // As alternativas abaixo permitem encaminhar respostas ja existentes.
-      idPagamento = doc["paymentId"] | "";
-      if (idPagamento.length() == 0)
-        idPagamento = doc["id"] | "";
-      if (idPagamento.length() == 0)
-        idPagamento = doc["payment"]["id"] | "";
-
-      qrCode = doc["payload"] | "";
-      if (qrCode.length() == 0)
-        qrCode = doc["qrCode"] | "";
-      if (qrCode.length() == 0)
-        qrCode = doc["pixQrCode"]["payload"] | "";
-
-      if (idPagamento.length() == 0 || qrCode.length() == 0)
-      {
-        Serial.println("paymentQrCode: faltou paymentId ou payload");
-        return false;
-      }
-
       idPagamentoAguardado = idPagamento;
       pagamentoRecebido = false;
       Serial.println("Aguardando pagamento: " + idPagamentoAguardado);
@@ -237,6 +231,9 @@ bool equipeMqttAguardarQrCode(int idTotem, uint32_t timeoutMs, String &qrCode,
     delay(50);
   }
 
+  Serial.println("paymentQrCode: faltou " +
+                  String(qrCode.length() == 0 ? "o QR" : "o paymentID") +
+                  " dentro do timeout");
   return false;
 }
 
@@ -268,7 +265,14 @@ bool equipeMqttPedir(const char *topicoPedido, const String &uid)
   return equipeMqttPublicar(topicoPedido, "{\"uid\":\"" + uid + "\"}");
 }
 
-bool equipeMqttResposta(const char *topicoResposta, String &jsonRecebido)
+bool equipeMqttAvisarDividaPaga(const String &uid)
+{
+  // Mesmo payload {"uid":...} dos pedidos -- quem resolve uid -> cpf e o
+  // servidor, que ja faz isso em usuario/pedido e cardapio/pedido.
+  return equipeMqttPedir(TOPICO_DIVIDA_PAGA, uid);
+}
+
+static bool equipeMqttResposta(const char *topicoResposta, String &jsonRecebido)
 {
   for (size_t i = 0; i < N_SLOTS; i++)
   {
@@ -305,25 +309,9 @@ bool equipeMqttAguardar(const char *topicoResposta, const String &uid,
 
 String jsonCampo(const String &json, const String &chave)
 {
-  const String marcador = "\"" + chave + "\":";
-  int inicio = json.indexOf(marcador);
-  if (inicio < 0)
-    return "";
-  inicio += marcador.length();
-
-  if (json[inicio] == '"')
-  {
-    int fim = json.indexOf('"', inicio + 1);
-    if (fim < 0)
-      return "";
-    return json.substring(inicio + 1, fim);
-  }
-
-  // número ou booleano cru: termina em ',' ou '}'.
-  int fim = inicio;
-  while (fim < (int)json.length() && json[fim] != ',' && json[fim] != '}')
-    fim++;
-  String valor = json.substring(inicio, fim);
-  valor.trim();
-  return valor;
+  JsonDocument doc;
+  if (deserializeJson(doc, json))
+    return "";              // não é JSON: mesmo "" de campo ausente
+  JsonVariantConst valor = doc[chave];
+  return valor.isNull() ? "" : valor.as<String>();
 }

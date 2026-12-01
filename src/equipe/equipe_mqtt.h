@@ -20,11 +20,16 @@
 #define TOPICO_USUARIO_PEDIDO     "totem/usuario/pedido"
 #define TOPICO_USUARIO_RESPOSTA   "totem/usuario/resposta"
 #define TOPICO_PIX_PEDIDO         "totem/pix/pedido"
-#define TOPICO_PIX_RESPOSTA       "totem/pix/resposta"
 #define TOPICO_PAGAMENTO_RECEBIDO "paymentReceived"
+// Publicado junto com paymentQrCode/<id_totem> (mesmo instante, topico
+// separado): String crua "pay_..." -- nao faz parte do payload do QR.
+#define TOPICO_PAYMENT_ID         "totem/paymentID"
 #define TOPICO_CARDAPIO_PEDIDO    "totem/cardapio/pedido"
 #define TOPICO_CARDAPIO_RESPOSTA  "totem/cardapio/resposta"
-#define TOPICO_PALCO_SHOWS        "totem/palco/shows"
+// Avisa o sites.py que a divida deste uid foi quitada, pra ele apagar os
+// consumos da pessoa (ver tratarDividaPaga). Sem resposta: e so um aviso.
+// Nao confundir com paymentReceived, que vem do gateway, nao do totem.
+#define TOPICO_DIVIDA_PAGA        "totem/divida/paga"
 
 /// O papel só é conhecido depois do boot/configuração (ver main.cpp), então
 /// o client ID do MQTT não pode mais vir de TOTEM_PAPEL em build_flags.
@@ -42,11 +47,14 @@ bool equipeMqttPronto();
 bool equipeMqttPublicar(const char *topico, const String &payload);
 
 /// Monta o JSON do pedido PIX e o envia uma única vez para totem/pix/pedido.
-bool equipeMqttEnviarPedidoPix(const String &value, uint64_t cpfCnpj,
-                               int idTotem);
+/// `cpfCnpj` vai como String de propósito: convertê-lo para número come os
+/// zeros à esquerda, e um CPF começando em 0 sairia com 10 dígitos.
+bool equipeMqttEnviarPedidoPix(const String &value, const String &cpfCnpj,
+                               const String &nome, int idTotem);
 
-/// Aguarda a resposta JSON em paymentQrCode/<id_totem> e separa o conteudo
-/// do QR do ID da cobranca (pay_...) devolvido pela criacao do pagamento.
+/// Aguarda duas mensagens cruas (nao-JSON) publicadas juntas pelo fluxo que
+/// cria a cobranca: o "copia e cola" do PIX em paymentQrCode/<id_totem> e o
+/// ID da cobranca (pay_...) em totem/paymentID. Só devolve true com os dois.
 bool equipeMqttAguardarQrCode(int idTotem, uint32_t timeoutMs, String &qrCode,
                              String &idPagamento);
 
@@ -54,12 +62,13 @@ bool equipeMqttAguardarQrCode(int idTotem, uint32_t timeoutMs, String &qrCode,
 /// mesmo payment.id que este totem esta aguardando.
 bool equipeMqttPagamentoConfirmado(const String &idPagamento);
 
+/// Avisa o servidor que a dívida deste uid acabou de ser paga, para ele
+/// limpar os consumos (sem isso a dívida fica na conta pra sempre e é cobrada
+/// de novo na próxima passada da pulseira).
+bool equipeMqttAvisarDividaPaga(const String &uid);
+
 /// Publica {"uid":"<uid>"} no tópico de pedido indicado.
 bool equipeMqttPedir(const char *topicoPedido, const String &uid);
-
-/// Última resposta ainda não consumida para esse tópico. true só uma vez por
-/// mensagem nova; chamadas seguintes devolvem false até a próxima chegar.
-bool equipeMqttResposta(const char *topicoResposta, String &jsonRecebido);
 
 /// Espera até `timeoutMs` por uma resposta em `topicoResposta` cujo campo
 /// "uid" bata com `uid` (ignora respostas de outros totens no mesmo tópico

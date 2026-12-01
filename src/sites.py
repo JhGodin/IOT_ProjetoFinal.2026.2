@@ -66,16 +66,6 @@ mqtt = mqtt_python.Client(
 mqtt.username_pw_set(MQTT_USUARIO, MQTT_SENHA)
 
 
-def jsonCompacto(dados):
-    # jsonCampo() do lado do ESP (equipe_mqtt.cpp) e um parser caseiro que so
-    # entende "chave":"valor" sem espaco depois dos dois-pontos -- json.dumps()
-    # normal poe um espaco ali por padrao, o que faz o parser do ESP cair no
-    # ramo de "numero cru" e devolver o valor com as aspas literais dentro,
-    # quebrando qualquer comparacao de igualdade (ex.: o match de uid em
-    # equipeMqttAguardar). Usar sempre isto pra publicar pro totem.
-    return json.dumps(dados, separators=(",", ":"))
-
-
 leituraRFID = None
 cpfAtual = None
 
@@ -87,13 +77,12 @@ def ConectarMQTT(cliente, dados_usuario, flags, codigo, propriedades):
         print(f"Conexao MQTT recusada: {codigo}", flush=True)
         return
 
-    topicos = ("totem/rfid", "totem/registro", "totem/usuario/pedido", "totem/cardapio/pedido")
+    topicos = ("totem/rfid", "totem/registro", "totem/usuario/pedido",
+               "totem/cardapio/pedido", "totem/divida/paga")
     for topico in topicos:
         resultado, _ = cliente.subscribe(topico, qos=0)
         if resultado != mqtt_python.MQTT_ERR_SUCCESS:
             print(f"Falha ao assinar {topico}: {resultado}", flush=True)
-def reconectarMQTT():
-    mqtt.loop_forever(retry_first_connection=True)
 def tratarRegistroTotem(payload):
     try:
         dados = json.loads(payload)
@@ -138,18 +127,18 @@ def tratarPedidoUsuario(payload):
             ).first()
     except SQLAlchemyError as erro:
         print(f"totem/usuario/pedido: erro ao consultar '{uid}': {erro}", flush=True)
-        mqtt.publish("totem/usuario/resposta", jsonCompacto({"uid": uid, "erro": "banco indisponivel"}))
+        mqtt.publish("totem/usuario/resposta", json.dumps({"uid": uid, "erro": "banco indisponivel"}))
         return
 
     if usuario is None:
-        mqtt.publish("totem/usuario/resposta", jsonCompacto({"uid": uid, "erro": "rfid nao cadastrado"}))
+        mqtt.publish("totem/usuario/resposta", json.dumps({"uid": uid, "erro": "rfid nao cadastrado"}))
         return
 
     # consumos/produtos guardam preco em centavos (ver formatarReais) -- o
     # totem espera reais, com duas casas (totem_saida.cpp: String(divida, 2)).
     divida = calcularDivida(usuario.cpf) / 100
     resposta = {"uid": uid, "nome": usuario.nome, "cpfCnpj": usuario.cpf, "divida": divida}
-    mqtt.publish("totem/usuario/resposta", jsonCompacto(resposta))
+    mqtt.publish("totem/usuario/resposta", json.dumps(resposta))
 def tratarPedidoCardapio(payload):
     # totem/cardapio/pedido -> totem/cardapio/resposta: nome+link numa unica
     # consulta (buscarComida(), em equipe.cpp -- substitui o par
@@ -173,15 +162,50 @@ def tratarPedidoCardapio(payload):
             ).first()
     except SQLAlchemyError as erro:
         print(f"totem/cardapio/pedido: erro ao consultar '{uid}': {erro}", flush=True)
-        mqtt.publish("totem/cardapio/resposta", jsonCompacto({"uid": uid, "erro": "banco indisponivel"}))
+        mqtt.publish("totem/cardapio/resposta", json.dumps({"uid": uid, "erro": "banco indisponivel"}))
         return
 
     if usuario is None or not usuario.link:
-        mqtt.publish("totem/cardapio/resposta", jsonCompacto({"uid": uid, "erro": "sem link de cardapio"}))
+        mqtt.publish("totem/cardapio/resposta", json.dumps({"uid": uid, "erro": "sem link de cardapio"}))
         return
 
     resposta = {"uid": uid, "nome": usuario.nome, "link": usuario.link}
-    mqtt.publish("totem/cardapio/resposta", jsonCompacto(resposta))
+    mqtt.publish("totem/cardapio/resposta", json.dumps(resposta))
+def tratarDividaPaga(payload):
+    # totem/divida/paga: o totem de saida avisa que a cobranca PIX daquele uid
+    # foi confirmada (ver totem_saida.cpp). Sem isso os consumos ficariam no
+    # banco pra sempre e calcularDivida() cobraria tudo de novo na proxima
+    # passada da pulseira. Nao tem resposta: o totem ja despediu a pessoa.
+    try:
+        dados = json.loads(payload)
+    except ValueError:
+        print(f"totem/divida/paga: payload invalido: {payload!r}", flush=True)
+        return
+
+    uid = dados.get("uid", "").strip()
+    if not uid:
+        return
+
+    try:
+        with engine.begin() as conexao:
+            usuario = conexao.execute(
+                text('SELECT cpf FROM "clientes" WHERE rfid = :rfid'),
+                {"rfid": uid},
+            ).first()
+
+            if usuario is None:
+                print(f"totem/divida/paga: rfid '{uid}' nao cadastrado", flush=True)
+                return
+
+            apagados = conexao.execute(
+                text('DELETE FROM "consumos" WHERE cpf = :cpf'),
+                {"cpf": usuario.cpf},
+            ).rowcount
+    except SQLAlchemyError as erro:
+        print(f"totem/divida/paga: erro ao limpar '{uid}': {erro}", flush=True)
+        return
+
+    print(f"totem/divida/paga: {apagados} consumo(s) apagados de {usuario.cpf}", flush=True)
 def recebeuMensagem(cliente, dados_usuario, mensagem):
     global leituraRFID
     global cpfAtual
@@ -198,6 +222,9 @@ def recebeuMensagem(cliente, dados_usuario, mensagem):
     if mensagem.topic == "totem/cardapio/pedido":
         tratarPedidoCardapio(payload)
         return
+    if mensagem.topic == "totem/divida/paga":
+        tratarDividaPaga(payload)
+        return
 
     if mensagem.topic != "totem/rfid" or mensagem.retain:
         return
@@ -212,7 +239,8 @@ mqtt.on_message = recebeuMensagem
 mqtt.reconnect_delay_set(min_delay=1, max_delay=1)
 mqtt.connect_async("mqtt.janks.dev.br", 1883, 10)
 
-threadMQTT = Thread(target=reconectarMQTT, daemon=True)
+threadMQTT = Thread(target=mqtt.loop_forever,
+                    kwargs={"retry_first_connection": True}, daemon=True)
 threadMQTT.start()
 
 
@@ -222,6 +250,7 @@ app.secret_key = token_urlsafe(32)
 registrarNebu(app, mqtt, engine)
 
 
+@app.route("/", methods=["POST"])
 def tratarDados():
     global cpfAtual
 
@@ -246,7 +275,13 @@ def tratarDados():
             # e mais 192.168.4.1 (esse e o gateway do SoftAP temporario do
             # totem no boot, ver telaBootConfiguracao; nao e onde o sites.py
             # roda).
-            link = f"http://{IP_LOCAL}:5000/loja?id=" + token_urlsafe(32) + cpfUsuario
+            # token_urlsafe(6) (8 caracteres), nao (32) (43 caracteres): o
+            # link inteiro vira um QR no totem de comida, e 43 caracteres de
+            # token empurravam o QR de 29 para 37 modulos -- grande demais pra
+            # caber na tela de 128 px numa escala que a camera de um celular
+            # consiga ler. 48 bits de entropia, e ainda por cima so valem
+            # casados com o CPF certo (ver buscarUsuarioDoLink).
+            link = f"http://{IP_LOCAL}:5000/loja?id=" + token_urlsafe(6) + cpfUsuario
         
     
     except IntegrityError:
@@ -375,9 +410,6 @@ def remover(cpf):
 @app.route("/",  methods=["GET"])
 def inicio():
     return render_template("login.html")
-@app.route("/", methods=["POST"])
-def receberLogin():
-    return tratarDados()
 @app.route("/rfid", methods=["GET", "POST"])
 def consultarRFID():
     if request.method == "POST":
@@ -447,6 +479,7 @@ def calcularDivida(cpf):
     if linha[0] is None:
         return 0
     return linha[0]
+@app.route("/loja", methods=["POST"])
 def tratarPedido():
     idLink = request.args.get("id", "")
     voltar = "/loja?id=" + idLink
@@ -518,9 +551,6 @@ def mostrarCardapio():
         return "Nao foi possivel acessar o banco de dados.", 500
 
     return render_template("loja.html", nome=usuario.nome, produtos=produtos)
-@app.route("/loja", methods=["POST"])
-def receberPedido():
-    return tratarPedido()
 
 
 # ///////gabriel/////// semana 1: cadastro e listagem de produtos pelo site (so o organizador)
@@ -607,7 +637,10 @@ def verificarTabelas():
 if __name__ == "__main__":
     verificarTabelas()
     try:
-        app.run(debug=True, port=5000, use_reloader=False)
+        # host="0.0.0.0": sem isso o Flask so aceita conexao vinda da propria
+        # maquina (bind default e 127.0.0.1) -- ninguem na rede do evento,
+        # nem o celular de ninguem, conseguiria abrir o link do cardapio.
+        app.run(host="0.0.0.0", debug=True, port=5000, use_reloader=False)
     finally:
         mqtt.disconnect()
         threadMQTT.join(timeout=2)

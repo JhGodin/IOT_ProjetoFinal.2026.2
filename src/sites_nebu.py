@@ -14,9 +14,6 @@ def registrarNebu(app, mqtt, engine):
             ).all()
         return [{"id": linha.id, "tipo": linha.tipo} for linha in linhas]
 
-    def topicoAviso(idTotem):
-        return f"totem/{idTotem}/aviso"
-
     def tratarLoginAdmin():
         if request.form.get("usuario") != ADMIN_USUARIO or request.form.get("senha") != ADMIN_SENHA:
             return redirect("/avisos", code=303)
@@ -29,7 +26,7 @@ def registrarNebu(app, mqtt, engine):
 
         if request.form.get("acao") == "limpar":
             for idTotem in avisoAtual["totens"]:
-                mqtt.publish(topicoAviso(idTotem), payload="", qos=1, retain=True)
+                mqtt.publish(f"totem/{idTotem}/aviso", payload="", qos=1, retain=True)
             avisoAtual = None
             return redirect("/avisos", code=303)
 
@@ -38,7 +35,8 @@ def registrarNebu(app, mqtt, engine):
         totens = [int(id) for id in request.form.getlist("totens")]
 
         for idTotem in totens:
-            mqtt.publish(topicoAviso(idTotem), payload=f"{titulo}\n{corpo}", qos=1, retain=True)
+            mqtt.publish(f"totem/{idTotem}/aviso", payload=f"{titulo}\n{corpo}",
+                         qos=1, retain=True)
 
         avisoAtual = {"titulo": titulo, "corpo": corpo, "totens": totens}
         return redirect("/avisos", code=303)

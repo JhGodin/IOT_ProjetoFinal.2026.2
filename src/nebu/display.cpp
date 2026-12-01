@@ -44,18 +44,9 @@ void texto(const uint8_t *fonte, int16_t x, int16_t y, const String &txt) {
 
 void textoCentrado(const uint8_t *fonte, int16_t y, const String &txt) {
   fontes.setFont(fonte);
-  fontes.setFontMode(1);
   const int16_t largura = fontes.getUTF8Width(txt.c_str());
   fontes.setCursor((telaLargura() - largura) / 2, y);
   fontes.print(txt);
-}
-
-int16_t qrLadoMinimo(const String &conteudo) {
-  if (!qrcode.generateData(conteudo)) return 0;
-  qrcode.setScale(1);
-  const int16_t lado = qrcode.getSideLength();
-  qrcode.releaseData();
-  return lado;
 }
 
 bool qrAjustado(const String &conteudo, int16_t x, int16_t y, int16_t lado) {
@@ -65,10 +56,8 @@ bool qrAjustado(const String &conteudo, int16_t x, int16_t y, int16_t lado) {
   }
   for (uint16_t escala = QR_ESCALA_MAX; escala >= 1; escala--) {
     qrcode.setScale(escala);
-    if (qrcode.getSideLength() <= lado) {
-      qrcode.setScale(escala);
+    if (qrcode.getSideLength() <= lado)
       return qrcode.draw(x, y, true);
-    }
   }
   // Nem na escala 1: o QR tem mais módulos que o espaço disponível.
   Serial.printf("QR: precisa de %d px, só tem %d\n", qrcode.getSideLength(), lado);

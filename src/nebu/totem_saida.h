@@ -5,10 +5,11 @@
 // ---------------------------------------------------------------------------
 // Totem de SAÍDA: lê a pulseira, mostra o QR de pagamento, despede.
 //
-//   AguardandoRFID --(chip lido)--------> MostrandoPix
-//   MostrandoPix   --(pagamento ok)-----> Despedida
-//   MostrandoPix   --(60 s sem pagar)---> AguardandoRFID
-//   Despedida      --(botão | 15 s)-----> AguardandoRFID
+//   AguardandoRFID --(chip lido, deve algo)-----> MostrandoPix
+//   AguardandoRFID --(chip lido, não deve nada)--> Despedida
+//   MostrandoPix   --(pagamento ok)--------------> Despedida
+//   MostrandoPix   --(botão | 120 s sem pagar)---> AguardandoRFID
+//   Despedida      --(botão | 30 s)--------------> AguardandoRFID
 // ---------------------------------------------------------------------------
 
 enum class SaidaEstado : uint8_t {
@@ -19,5 +20,3 @@ enum class SaidaEstado : uint8_t {
 
 void totemSaidaBegin();
 void totemSaidaLoop();
-
-SaidaEstado totemSaidaEstado();

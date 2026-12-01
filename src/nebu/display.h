@@ -48,6 +48,3 @@ void textoCentradoEntre(const uint8_t *fonte, int16_t x0, int16_t x1, int16_t y,
 /// (x, y). false = nem na escala 1 cabe (conteúdo longo demais para o painel).
 bool qrAjustado(const String &conteudo, int16_t x, int16_t y, int16_t lado);
 
-/// Quantos px o QR de `conteudo` ocuparia na escala 1. Útil para decidir
-/// layout antes de desenhar. 0 = não é representável.
-int16_t qrLadoMinimo(const String &conteudo);

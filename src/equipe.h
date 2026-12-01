@@ -21,13 +21,6 @@ struct User {
   float  divida = 0;      // devolvido por lerUsuario(), via totem/usuario/resposta
 };
 
-struct Payment {
-  float value;             // UID do chip
-  String dueDate;
-  int id_totem;
-  User customer;
-};
-
 // --- Show, empurrado pelo servidor IoT para os totens de palco -------------
 struct Show {
   String artista;
@@ -62,30 +55,22 @@ bool lerUsuario(User &user);
 bool anunciarChegada(const String &uid);
 
 // --- Pagamento na saída --------------------------------
-
-/// Devolve o que vai dentro do QR de pagamento.
-String pixCobranca(const User &user);
+// O pedido do PIX em si é equipeMqttEnviarPedidoPix()/equipeMqttAguardarQrCode()
+// (ver equipe_mqtt.h) -- a saída fala direto com o MQTT ali.
 
 /// true quando o webhook confirmou exatamente este ID de pagamento.
 bool pagamentoConfirmado(const String &idPagamento);
 
 // --- Cardápio / AP WiFi ------------------------------
 
-/// Devolve a URL do cardápio daquele usuário, já com o ID dele dentro
-/// (algo como "http://192.168.4.1/cardapio/<uid>"), para virar QR.
-/// String vazia = AP fora do ar ou usuário desconhecido; o totem volta para
-/// a tela inicial em vez de desenhar um QR quebrado.
-///
 /// EQUIPE: o pedido inteiro acontece no celular, contra o AP/servidor — o
-/// totem não participa dele. Então:
-///   - o fechamento do pedido (cozinha + débito na conta) é server/banco,
-///     e o totem já está livre para a próxima pessoa nesse momento.
-String linkCardapio(const User &user);
-
+/// totem não participa dele. O fechamento do pedido (cozinha + débito na
+/// conta) é server/banco, e o totem já está livre para a próxima pessoa
+/// nesse momento.
+///
 /// Lê o RFID e já busca nome+link do cardápio numa única ida-e-volta MQTT
-/// (totem/cardapio/pedido -> resposta), em vez de duas chamadas separadas
-/// (lerUsuario + linkCardapio) que exigem dois round-trips de rede
-/// funcionando. Usado só pelo totem de comida, que não precisa de dívida.
+/// (totem/cardapio/pedido -> resposta). Usado só pelo totem de comida, que
+/// não precisa de dívida.
 /// false = nenhum chip presente, ou servidor não respondeu/não achou o uid —
 /// mesmo tratamento de "normal, tenta de novo" dos outros.
 bool buscarComida(String &nome, String &link);

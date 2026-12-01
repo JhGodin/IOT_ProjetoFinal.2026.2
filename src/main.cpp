@@ -132,12 +132,12 @@ void loop() {
 
   static bool jaIniciou = false;
   if (!jaIniciou) {
-    Serial.println("worked\n");
     iniciaTotemEscolhido();
     jaIniciou = true;
   }
 
   equipeMqttLoop();
+  rfidLoop();          // apaga o LED de confirmação da leitura na hora certa
   anunciaTotemUmaVez();
 
   switch (papelEscolhido) {
