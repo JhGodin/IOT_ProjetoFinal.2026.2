@@ -16,10 +16,12 @@ static const uint32_t TIMEOUT_CARDAPIO_MS = 6000;
 
 static bool lerUid(String &uid) {
   if (rfidLerUID(uid)) {
-    equipeMqttDescartarRfid();
+    equipeMqttAceitarRfid(false);
     return true;
   }
-  return equipeMqttLerRfid(uid);
+  if (!equipeMqttLerRfid(uid)) return false;
+  equipeMqttAceitarRfid(false);
+  return true;
 }
 
 bool lerTag(String &uid) {

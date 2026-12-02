@@ -13,6 +13,11 @@ mensagem MQTT é consumida uma vez; se o leitor físico detectar uma tag na
 mesma tentativa de leitura, o UID físico tem prioridade e o MQTT pendente é
 descartado.
 
+O `ESP_login.cpp` publica o UID em `rfid` para os totens e em `totem/rfid`
+para o servidor. O totem só aceita mensagens de `rfid` enquanto aguarda uma
+leitura; mensagens recebidas durante outro atendimento são descartadas. Ao
+conectar, ele limpa um eventual valor retido nesse tópico de eventos.
+
 O tópico `totem/rfid` continua sendo a publicação do totem para o servidor.
 Todos os totens assinantes de `rfid` recebem a mesma mensagem.
 

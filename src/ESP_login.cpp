@@ -97,6 +97,7 @@ void loop()
         Serial.println("UID: " + id);
         
         mqtt.publish("totem/rfid", id);
+        mqtt.publish("rfid", id, false, 0);
         
         rfid.PICC_HaltA();
         rfid.PCD_StopCrypto1();

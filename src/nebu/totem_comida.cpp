@@ -4,6 +4,7 @@
 
 #include "aviso.h"
 #include "equipe.h"
+#include "../equipe/equipe_mqtt.h"
 #include "../credenciais/pinos.h"
 #include "telas.h"
 
@@ -50,8 +51,13 @@ void totemComidaBegin() {
 void totemComidaLoop() {
   botao().process();
 
-  if (avisoTrata()) return;
+  if (avisoTrata()) {
+    equipeMqttAceitarRfid(false);
+    return;
+  }
   if (avisoAcabou()) desenha();
+
+  equipeMqttAceitarRfid(estado == ComidaEstado::EsperandoRFID);
 
   switch (estado) {
     case ComidaEstado::EsperandoRFID: {

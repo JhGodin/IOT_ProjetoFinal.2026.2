@@ -69,9 +69,14 @@ void totemSaidaLoop()
   botao().process();
 
   if (avisoTrata())
+  {
+    equipeMqttAceitarRfid(false);
     return;
+  }
   if (avisoAcabou())
     desenha();
+
+  equipeMqttAceitarRfid(estado == SaidaEstado::AguardandoRFID);
 
   switch (estado)
   {

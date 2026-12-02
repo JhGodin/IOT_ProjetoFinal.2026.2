@@ -4,6 +4,7 @@
 
 #include "aviso.h"
 #include "equipe.h"
+#include "../equipe/equipe_mqtt.h"
 #include "../credenciais/pinos.h"
 #include "telas.h"
 
@@ -60,8 +61,13 @@ void totemEntradaBegin() {
 void totemEntradaLoop() {
   botao().process();
 
-  if (avisoTrata()) return;
+  if (avisoTrata()) {
+    equipeMqttAceitarRfid(false);
+    return;
+  }
   if (avisoAcabou()) desenha();
+
+  equipeMqttAceitarRfid(estado == EntradaEstado::AguardandoChegada);
 
   switch (estado) {
     case EntradaEstado::AguardandoChegada: {

@@ -17,6 +17,7 @@ static String idPagamentoAguardado;
 static bool pagamentoRecebido = false;
 static String rfidMqttPendente;
 static bool novoRfidMqtt = false;
+static bool aceitarRfidMqtt = false;
 static String avisoPendente;
 static bool novoAviso = false;
 
@@ -58,6 +59,7 @@ static void aoChegarMensagem(String topico, String payload)
 {
   if (topico == TOPICO_RFID_ENTRADA)
   {
+    if (!aceitarRfidMqtt) return;
     payload.trim();
     if (payload.length() == 0) return;
     payload.toUpperCase();
@@ -150,7 +152,11 @@ void equipeMqttLoop()
           Serial.println("MQTT: subscribe() falhou em " + String(slots[i].topico));
       }
       mqtt.subscribe(TOPICO_PAGAMENTO_RECEBIDO);
-      if (!mqtt.subscribe(TOPICO_RFID_ENTRADA))
+      // RFID e um evento, nunca um estado: remova qualquer valor retido
+      // antes de assinar para nao reler uma tag antiga apos conectar.
+      if (!mqtt.publish(TOPICO_RFID_ENTRADA, "", true, 0))
+        Serial.println("MQTT: falha ao limpar RFID retido");
+      else if (!mqtt.subscribe(TOPICO_RFID_ENTRADA))
         Serial.println("MQTT: subscribe() falhou em " TOPICO_RFID_ENTRADA);
       // O aviso é publicado retido, então um totem que conecta (ou reconecta)
       // depois dele já recebe o que está valendo na assinatura, sem o
@@ -298,6 +304,12 @@ void equipeMqttDescartarRfid()
 {
   rfidMqttPendente = "";
   novoRfidMqtt = false;
+}
+
+void equipeMqttAceitarRfid(bool aceitar)
+{
+  aceitarRfidMqtt = aceitar;
+  if (!aceitar) equipeMqttDescartarRfid();
 }
 
 bool equipeMqttLerAviso(String &payload)

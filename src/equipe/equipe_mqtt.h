@@ -59,6 +59,10 @@ bool equipeMqttLerRfid(String &uid);
 /// Descarta o UID MQTT pendente quando uma leitura física tem prioridade.
 void equipeMqttDescartarRfid();
 
+/// Aceita RFID MQTT apenas enquanto o totem aguarda uma leitura.
+/// Desativar também descarta qualquer UID pendente.
+void equipeMqttAceitarRfid(bool aceitar);
+
 /// Consome uma única vez o último aviso recebido em totem/<papel>/aviso.
 /// Devolve o payload cru ("titulo\ncorpo", ou vazio quando o organizador
 /// cancelou); traduzir isso em avisoMostra/avisoLimpa é do main.cpp, pra
