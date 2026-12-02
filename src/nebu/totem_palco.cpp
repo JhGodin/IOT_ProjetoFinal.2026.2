@@ -13,4 +13,8 @@ void totemPalcoBegin() {}
 
 void totemPalcoLoop() {
   avisoTrata();
+  // Sem shows, o palco não tem tela própria pra onde voltar quando o aviso é
+  // cancelado: o último aviso fica no painel até chegar outro. Consome o
+  // one-shot de propósito, pra isso ser decisão e não flag esquecida.
+  avisoAcabou();
 }

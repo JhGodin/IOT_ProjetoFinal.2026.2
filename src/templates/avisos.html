@@ -13,7 +13,7 @@
   <p>Aviso atual: <strong>{{ aviso.titulo }}</strong> - {{ aviso.corpo }}</p>
   <p>
     Chamando:
-    {% for totem in chamados %}{{ totem.tipo }} #{{ totem.id }}{% if not loop.last %}, {% endif %}{% else %}nenhum totem{% endfor %}
+    {% for totem in chamados %}{{ totem.tipo }}{% if not loop.last %}, {% endif %}{% else %}nenhum totem{% endfor %}
   </p>
   <form action="/avisos" method="POST">
     <input type="hidden" name="acao" value="limpar">
@@ -32,8 +32,8 @@
 
     <p>Totens a chamar:</p>
     {% for totem in totens %}
-    <input type="checkbox" id="totem-{{ totem.id }}" name="totens" value="{{ totem.id }}">
-    <label for="totem-{{ totem.id }}">{{ totem.tipo }} #{{ totem.id }}</label><br>
+    <input type="checkbox" id="totem-{{ totem.tipo }}" name="totens" value="{{ totem.tipo }}">
+    <label for="totem-{{ totem.tipo }}">{{ totem.tipo }}</label><br>
     {% else %}
     <p>Nenhum totem cadastrado ainda.</p>
     {% endfor %}

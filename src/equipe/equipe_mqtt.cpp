@@ -17,14 +17,19 @@ static String idPagamentoAguardado;
 static bool pagamentoRecebido = false;
 static String rfidMqttPendente;
 static bool novoRfidMqtt = false;
+static String avisoPendente;
+static bool novoAviso = false;
 
 // Papel escolhido pela tela de configuração, não mais por TOTEM_PAPEL: dois
 // totens com o mesmo firmware podem acabar com papéis diferentes.
 static char clienteId[24] = "totem-indefinido";
+// Vazio até o papel ser escolhido: antes disso não há o que assinar.
+static char topicoAviso[32] = "";
 
 void equipeMqttDefinirPapel(const char *papel)
 {
   snprintf(clienteId, sizeof(clienteId), "totem-%s", papel);
+  snprintf(topicoAviso, sizeof(topicoAviso), FORMATO_TOPICO_AVISO, papel);
 }
 
 // Um slot por tópico de resposta assinado — são poucos e fixos, não precisa
@@ -58,6 +63,15 @@ static void aoChegarMensagem(String topico, String payload)
     payload.toUpperCase();
     rfidMqttPendente = payload;
     novoRfidMqtt = true;
+    return;
+  }
+
+  if (topicoAviso[0] != '\0' && topico == topicoAviso)
+  {
+    // Ao contrário do rfid, payload vazio NÃO é descartado: vazio é o próprio
+    // cancelamento do aviso (sites_nebu.py publica "" pra limpar o tópico).
+    avisoPendente = payload;
+    novoAviso = true;
     return;
   }
 
@@ -138,6 +152,11 @@ void equipeMqttLoop()
       mqtt.subscribe(TOPICO_PAGAMENTO_RECEBIDO);
       if (!mqtt.subscribe(TOPICO_RFID_ENTRADA))
         Serial.println("MQTT: subscribe() falhou em " TOPICO_RFID_ENTRADA);
+      // O aviso é publicado retido, então um totem que conecta (ou reconecta)
+      // depois dele já recebe o que está valendo na assinatura, sem o
+      // organizador ter que publicar de novo.
+      if (topicoAviso[0] != '\0' && !mqtt.subscribe(topicoAviso))
+        Serial.println("MQTT: subscribe() falhou em " + String(topicoAviso));
     }
     else
     {
@@ -279,6 +298,15 @@ void equipeMqttDescartarRfid()
 {
   rfidMqttPendente = "";
   novoRfidMqtt = false;
+}
+
+bool equipeMqttLerAviso(String &payload)
+{
+  if (!novoAviso) return false;
+  payload = avisoPendente;
+  avisoPendente = "";
+  novoAviso = false;
+  return true;
 }
 
 bool equipeMqttPublicar(const char *topico, const String &payload)

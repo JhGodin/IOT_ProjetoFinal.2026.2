@@ -26,7 +26,7 @@ class MqttFalso:
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 with engine.begin() as conexao:
     conexao.execute(text('CREATE TABLE totens (id INTEGER PRIMARY KEY, tipo TEXT NOT NULL)'))
-    for tipo in ("Entrada", "Saida", "Comida", "Palco"):
+    for tipo in ("entrada", "saida", "comida", "palco"):   # como main.cpp registra
         conexao.execute(text('INSERT INTO totens (tipo) VALUES (:tipo)'), {"tipo": tipo})
 
 app = Flask(__name__, template_folder=os.path.join(SRC_DIR, "templates"))

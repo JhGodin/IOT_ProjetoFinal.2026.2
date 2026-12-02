@@ -4,6 +4,7 @@
 #include <DNSServer.h>
 #include <LittleFS.h>
 
+#include "nebu/aviso.h"
 #include "nebu/display.h"
 #include "nebu/telas.h"
 #include "nebu/totem_entrada.h"
@@ -93,6 +94,31 @@ static void anunciaTotemUmaVez() {
   anunciado = true;
 }
 
+/// Traduz o que chegou em totem/<papel>/aviso nas chamadas que o aviso.cpp
+/// espera: "titulo\ncorpo" para mostrar, payload vazio para cancelar. Fica
+/// aqui, e não no equipe_mqtt, porque aviso.h puxa telas.h — equipe/ nunca
+/// inclui o lado de display (ver "Module structure" no CLAUDE.md).
+static void atualizaAviso() {
+  String payload;
+  if (!equipeMqttLerAviso(payload)) return;
+
+  payload.trim();
+  if (payload.length() == 0) {
+    avisoLimpa();
+    return;
+  }
+
+  // Só a PRIMEIRA quebra separa titulo de corpo: o corpo pode ter as suas.
+  const int corte = payload.indexOf('\n');
+  String titulo = corte < 0 ? payload : payload.substring(0, corte);
+  String corpo  = corte < 0 ? String("") : payload.substring(corte + 1);
+  titulo.trim();
+  corpo.trim();
+
+  Serial.println("Aviso recebido: " + titulo);
+  avisoMostra(titulo, corpo);
+}
+
 void setup() {
   Serial.begin(115200);
   displayBegin();
@@ -139,6 +165,9 @@ void loop() {
   equipeMqttLoop();
   rfidLoop();          // apaga o LED de confirmação da leitura na hora certa
   anunciaTotemUmaVez();
+  // Antes do loop do totem: quem desenha o aviso é o avisoTrata() que abre o
+  // loop de cada papel, então o que chegou nesta volta já aparece nesta volta.
+  atualizaAviso();
 
   switch (papelEscolhido) {
     case Papel::Entrada: totemEntradaLoop(); break;

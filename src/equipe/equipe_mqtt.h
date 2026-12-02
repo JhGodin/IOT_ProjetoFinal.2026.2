@@ -14,6 +14,12 @@
 #define TOPICO_RFID               "totem/rfid"
 // UID recebido pelo totem; separado de totem/rfid, que ele publica ao servidor.
 #define TOPICO_RFID_ENTRADA       "rfid"
+// Aviso do organizador para ESTE totem. O tópico depende do papel escolhido no
+// boot (totem/entrada/aviso, totem/saida/aviso, ...), então quem o monta é o
+// equipeMqttDefinirPapel(). Endereçado por tipo, e não pelo id da tabela
+// "totens": todo totem se registra com o "id":1 de enfeite, e só existe um de
+// cada tipo por vez (ver main.cpp).
+#define FORMATO_TOPICO_AVISO      "totem/%s/aviso"
 // Anuncio do totem pra sites.py gravar em "totens" (ver main.cpp). Sem
 // resposta -- não é o contrato de usuario/pix/cardapio, é só cadastro.
 #define TOPICO_TOTEM_REGISTRO     "totem/registro"
@@ -53,6 +59,12 @@ bool equipeMqttLerRfid(String &uid);
 
 /// Descarta o UID MQTT pendente quando uma leitura física tem prioridade.
 void equipeMqttDescartarRfid();
+
+/// Consome uma única vez o último aviso recebido em totem/<papel>/aviso.
+/// Devolve o payload cru ("titulo\ncorpo", ou vazio quando o organizador
+/// cancelou); traduzir isso em avisoMostra/avisoLimpa é do main.cpp, pra
+/// equipe/ não passar a depender de telas/display.
+bool equipeMqttLerAviso(String &payload);
 
 /// Monta o JSON do pedido PIX e o envia uma única vez para totem/pix/pedido.
 /// `cpfCnpj` vai como String de propósito: convertê-lo para número come os
