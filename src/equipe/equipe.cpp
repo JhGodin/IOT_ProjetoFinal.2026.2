@@ -14,8 +14,16 @@
 static const uint32_t TIMEOUT_USUARIO_MS  = 4000;
 static const uint32_t TIMEOUT_CARDAPIO_MS = 6000;
 
+static bool lerUid(String &uid) {
+  if (rfidLerUID(uid)) {
+    equipeMqttDescartarRfid();
+    return true;
+  }
+  return equipeMqttLerRfid(uid);
+}
+
 bool lerTag(String &uid) {
-  return rfidLerUID(uid);
+  return lerUid(uid);
 }
 
 bool anunciarChegada(const String &uid) {
@@ -24,9 +32,9 @@ bool anunciarChegada(const String &uid) {
 
 bool lerUsuario(User &user) {
   String uid;
-  if (!rfidLerUID(uid)) return false;   // nenhum chip agora: caso normal, sem log
+  if (!lerUid(uid)) return false;   // nenhuma leitura agora: caso normal, sem log
 
-  // A partir daqui um chip FOI lido -- qualquer "false" abaixo é informação
+  // A partir daqui um UID FOI lido -- qualquer "false" abaixo é informação
   // nova (rede ou servidor), não mais "nada aconteceu ainda".
   Serial.println("lerUsuario: lido " + uid + ", consultando totem/usuario/pedido...");
 
@@ -64,7 +72,7 @@ bool pagamentoConfirmado(const String &idPagamento) {
 
 bool buscarComida(String &nome, String &link) {
   String uid;
-  if (!rfidLerUID(uid)) return false;   // nenhum chip agora: caso normal, sem log
+  if (!lerUid(uid)) return false;   // nenhuma leitura agora: caso normal, sem log
 
   Serial.println("buscarComida: lido " + uid + ", consultando totem/cardapio/pedido...");
   equipeMqttPublicar(TOPICO_RFID, uid);  // mesmo vinculo UID<->CPF que os outros alimentam

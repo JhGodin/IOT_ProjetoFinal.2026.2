@@ -4,6 +4,18 @@ Projeto Final de Internet das Coisas.
 
 Projeto de totem informativo e pagamento
 
+## Entrada de RFID no firmware do totem
+
+Os totens de entrada, saída e comida aceitam o UID pelo leitor físico ou por
+uma mensagem MQTT no tópico `rfid`, no mesmo broker já usado pelo projeto.
+Publique o UID como texto, por exemplo `E0 E0 95 13`, sem `retain`. Cada
+mensagem MQTT é consumida uma vez; se o leitor físico detectar uma tag na
+mesma tentativa de leitura, o UID físico tem prioridade e o MQTT pendente é
+descartado.
+
+O tópico `totem/rfid` continua sendo a publicação do totem para o servidor.
+Todos os totens assinantes de `rfid` recebem a mesma mensagem.
+
 ## Arquivos
 
 - `src/sites.cpp`: versao destinada ao ESP32.

@@ -30,14 +30,15 @@ struct Show {
 
 // --- RFID ----------------------------------------------
 
-/// Lê só o UID do chip encostado no leitor AGORA, sem consultar o servidor.
-/// false = nenhum chip presente neste instante (caso normal, não é erro).
+/// Lê o UID do leitor físico ou do tópico MQTT rfid, sem consultar o servidor.
+/// O leitor físico tem prioridade e descarta o UID MQTT pendente.
+/// false = nenhuma leitura disponível neste instante (caso normal, não é erro).
 /// Não bloqueia. Usado pela entrada, que só precisa do UID para anunciar a
 /// chegada — nome/dívida não importam ali.
 bool lerTag(String &uid);
 
-/// Lê o chip encostado no leitor AGORA e busca nome/dívida no servidor.
-/// false = nenhum chip presente, ou servidor não respondeu a tempo (mesmo
+/// Lê o UID pelo leitor físico ou MQTT e busca nome/dívida no servidor.
+/// false = nenhuma leitura, ou servidor não respondeu a tempo (mesmo
 /// tratamento: o totem só continua esperando).
 /// Não bloqueia por mais que um timeout curto: os totens chamam isso a cada
 /// volta do loop.
@@ -68,9 +69,10 @@ bool pagamentoConfirmado(const String &idPagamento);
 /// conta) é server/banco, e o totem já está livre para a próxima pessoa
 /// nesse momento.
 ///
-/// Lê o RFID e já busca nome+link do cardápio numa única ida-e-volta MQTT
+/// Lê o UID pelo leitor físico ou MQTT e busca nome+link do cardápio
+/// numa única ida-e-volta MQTT
 /// (totem/cardapio/pedido -> resposta). Usado só pelo totem de comida, que
 /// não precisa de dívida.
-/// false = nenhum chip presente, ou servidor não respondeu/não achou o uid —
+/// false = nenhuma leitura disponível, ou servidor não respondeu/não achou o uid —
 /// mesmo tratamento de "normal, tenta de novo" dos outros.
 bool buscarComida(String &nome, String &link);
