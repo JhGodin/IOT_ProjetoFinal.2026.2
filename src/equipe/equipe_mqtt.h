@@ -34,8 +34,7 @@
 #define TOPICO_PAYMENT_ID         "totem/paymentID"
 #define TOPICO_CARDAPIO_PEDIDO    "totem/cardapio/pedido"
 #define TOPICO_CARDAPIO_RESPOSTA  "totem/cardapio/resposta"
-// Avisa o sites.py que a divida deste uid foi quitada, pra ele apagar os
-// consumos da pessoa (ver tratarDividaPaga). Sem resposta: e so um aviso.
+// Avisa o sites.py que a cobranca foi quitada, para marcar os consumos pagos.
 // Nao confundir com paymentReceived, que vem do gateway, nao do totem.
 #define TOPICO_DIVIDA_PAGA        "totem/divida/paga"
 
@@ -82,10 +81,9 @@ bool equipeMqttAguardarQrCode(int idTotem, uint32_t timeoutMs, String &qrCode,
 /// mesmo payment.id que este totem esta aguardando.
 bool equipeMqttPagamentoConfirmado(const String &idPagamento);
 
-/// Avisa o servidor que a dívida deste uid acabou de ser paga, para ele
-/// limpar os consumos (sem isso a dívida fica na conta pra sempre e é cobrada
-/// de novo na próxima passada da pulseira).
-bool equipeMqttAvisarDividaPaga(const String &uid);
+/// Envia UID, ID do pagamento e limite dos consumos da cobranca confirmada.
+bool equipeMqttAvisarDividaPaga(const String &uid, const String &idPagamento,
+                               uint32_t ultimoConsumoId);
 
 /// Publica {"uid":"<uid>"} no tópico de pedido indicado.
 bool equipeMqttPedir(const char *topicoPedido, const String &uid);

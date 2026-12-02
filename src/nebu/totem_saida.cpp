@@ -112,11 +112,10 @@ void totemSaidaLoop()
   {
     if (pagamentoConfirmado(pagamentoAtual))
     {
-      // Avisa o servidor pra apagar os consumos: sem isso a dívida fica no
-      // banco e é cobrada de novo na próxima passada da pulseira. Se a rede
-      // falhar justo aqui, a pessoa já pagou e a dívida sobra -- por isso o
-      // log, que é a única pista de que precisa ser limpada à mão.
-      if (!equipeMqttAvisarDividaPaga(userAtual.uid))
+      // Marca somente os consumos incluidos nesta cobranca. Pedidos feitos
+      // depois da leitura do RFID continuam pendentes para a proxima visita.
+      if (!equipeMqttAvisarDividaPaga(userAtual.uid, pagamentoAtual,
+                                      userAtual.ultimoConsumoId))
         Serial.println("ATENÇÃO: pagou mas não deu pra avisar o servidor, "
                        "dívida de " + userAtual.uid + " continua no banco");
       entra(SaidaEstado::Despedida);

@@ -7,10 +7,13 @@
 --   produtos (id, nome, preco)
 --       cardapio. preco em centavos, como no Projeto 04: 2500 = R$ 25,00
 --       os produtos sao cadastrados pela pagina /produtos do servidor, sem INSERT manual
---   consumos (cpf, codigo_produto, quantidade, preco, ...)
+--   consumos (id, cpf, codigo_produto, quantidade, preco, pagou, ...)
 --       uma linha por produto de cada pedido feito em /loja (como a tabela consumos do Projeto 05)
 --       preco guarda o preco do produto no momento da compra
 --       id e data_hora devem ser automaticos, porque o servidor nao envia esses campos
+--       pagou e booleano: FALSE = pendente, TRUE = quitado; o servidor cria a coluna ao iniciar
+--   payment (payment_id, cpf, status, ...)
+--       o ID e o CPF confirmados identificam qual cobranca quitou os consumos
 --   totens (id, tipo)
 --       um totem por linha. tipo e um dos valores de boot_esp.html: "Entrada",
 --       "Saida", "Comida" ou "Palco" -- usado pra montar os checkboxes de /avisos
@@ -36,13 +39,13 @@ FROM clientes;
 -- Total a pagar de um cliente pelo CPF (e o que aparece na tela de confirmacao)
 SELECT SUM(quantidade * preco) AS total
 FROM consumos
-WHERE cpf = '12345678909';
+WHERE cpf = '12345678909' AND pagou = FALSE;
 
 -- Total a pagar pelo RFID (para o pagamento na saida - Lucas)
 SELECT SUM(c.quantidade * c.preco) AS total
 FROM consumos c
 JOIN clientes u ON u.cpf = c.cpf
-WHERE u.rfid = 'E0 E0 95 13';
+WHERE u.rfid = 'E0 E0 95 13' AND c.pagou = FALSE;
 
 -- Quantidade vendida por produto (base do dashboard da semana 3)
 SELECT p.nome, SUM(c.quantidade) AS vendidos

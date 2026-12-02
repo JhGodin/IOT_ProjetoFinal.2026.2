@@ -19,6 +19,7 @@ struct User {
   String name;
   String cpfCnpj;
   float  divida = 0;      // devolvido por lerUsuario(), via totem/usuario/resposta
+  uint32_t ultimoConsumoId = 0; // limite dos consumos incluidos nessa divida
 };
 
 // --- Show, empurrado pelo servidor IoT para os totens de palco -------------

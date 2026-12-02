@@ -321,11 +321,16 @@ bool equipeMqttPedir(const char *topicoPedido, const String &uid)
   return equipeMqttPublicar(topicoPedido, "{\"uid\":\"" + uid + "\"}");
 }
 
-bool equipeMqttAvisarDividaPaga(const String &uid)
+bool equipeMqttAvisarDividaPaga(const String &uid, const String &idPagamento,
+                               uint32_t ultimoConsumoId)
 {
-  // Mesmo payload {"uid":...} dos pedidos -- quem resolve uid -> cpf e o
-  // servidor, que ja faz isso em usuario/pedido e cardapio/pedido.
-  return equipeMqttPedir(TOPICO_DIVIDA_PAGA, uid);
+  JsonDocument doc;
+  doc["uid"] = uid;
+  doc["payment_id"] = idPagamento;
+  doc["ultimoConsumoId"] = ultimoConsumoId;
+  String payload;
+  serializeJson(doc, payload);
+  return equipeMqttPublicar(TOPICO_DIVIDA_PAGA, payload);
 }
 
 static bool equipeMqttResposta(const char *topicoResposta, String &jsonRecebido)

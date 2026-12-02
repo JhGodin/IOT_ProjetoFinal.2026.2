@@ -1,5 +1,6 @@
 import json
 import socket
+import time
 from secrets import token_urlsafe
 from threading import Thread
 
@@ -55,6 +56,9 @@ with engine.begin() as conexao:
         'CREATE TABLE IF NOT EXISTS "totens" (id SERIAL PRIMARY KEY, tipo TEXT NOT NULL)'
     ))
     conexao.execute(text('CREATE UNIQUE INDEX IF NOT EXISTS idx_totens_tipo ON "totens" (tipo)'))
+    conexao.execute(text(
+        'ALTER TABLE "consumos" ADD COLUMN IF NOT EXISTS pagou BOOLEAN NOT NULL DEFAULT FALSE'
+    ))
 
 
 
@@ -107,8 +111,8 @@ def tratarRegistroTotem(payload):
 def tratarPedidoUsuario(payload):
     # Substitui o Node-RED pra totem/usuario/pedido -> totem/usuario/resposta:
     # o totem so manda o uid, aqui busca nome/divida pelo rfid ja vinculado
-    # no cadastro (ver tratarDadosRfid). calcularDivida() e a mesma usada
-    # em /loja, pra nao ter duas contas diferentes de quanto a pessoa deve.
+    # no cadastro (ver tratarDadosRfid). A conta usa o mesmo filtro de
+    # pendentes que calcularDivida(), exibida na loja.
     try:
         dados = json.loads(payload)
     except ValueError:
@@ -136,8 +140,21 @@ def tratarPedidoUsuario(payload):
 
     # consumos/produtos guardam preco em centavos (ver formatarReais) -- o
     # totem espera reais, com duas casas (totem_saida.cpp: String(divida, 2)).
-    divida = calcularDivida(usuario.cpf) / 100
-    resposta = {"uid": uid, "nome": usuario.nome, "cpfCnpj": usuario.cpf, "divida": divida}
+    try:
+        with engine.connect() as conexao:
+            pendentes = conexao.execute(
+                text('SELECT COALESCE(SUM(quantidade * preco), 0) AS total, '
+                     'COALESCE(MAX(id), 0) AS ultimo_id FROM "consumos" '
+                     'WHERE cpf = :cpf AND pagou = FALSE'),
+                {"cpf": usuario.cpf},
+            ).one()
+    except SQLAlchemyError as erro:
+        print(f"totem/usuario/pedido: erro ao calcular divida de {usuario.cpf}: {erro}", flush=True)
+        mqtt.publish("totem/usuario/resposta", json.dumps({"uid": uid, "erro": "banco indisponivel"}))
+        return
+    divida = pendentes.total / 100
+    resposta = {"uid": uid, "nome": usuario.nome, "cpfCnpj": usuario.cpf,
+                "divida": divida, "ultimoConsumoId": pendentes.ultimo_id}
     mqtt.publish("totem/usuario/resposta", json.dumps(resposta))
 def tratarPedidoCardapio(payload):
     # totem/cardapio/pedido -> totem/cardapio/resposta: nome+link numa unica
@@ -172,10 +189,7 @@ def tratarPedidoCardapio(payload):
     resposta = {"uid": uid, "nome": usuario.nome, "link": usuario.link}
     mqtt.publish("totem/cardapio/resposta", json.dumps(resposta))
 def tratarDividaPaga(payload):
-    # totem/divida/paga: o totem de saida avisa que a cobranca PIX daquele uid
-    # foi confirmada (ver totem_saida.cpp). Sem isso os consumos ficariam no
-    # banco pra sempre e calcularDivida() cobraria tudo de novo na proxima
-    # passada da pulseira. Nao tem resposta: o totem ja despediu a pessoa.
+    # Quita somente os consumos incluidos na cobranca confirmada.
     try:
         dados = json.loads(payload)
     except ValueError:
@@ -183,7 +197,10 @@ def tratarDividaPaga(payload):
         return
 
     uid = dados.get("uid", "").strip()
-    if not uid:
+    payment_id = dados.get("payment_id", "")
+    ultimo_id = dados.get("ultimoConsumoId")
+    if (not uid or not isinstance(payment_id, str) or not payment_id or
+            type(ultimo_id) is not int or ultimo_id <= 0):
         return
 
     try:
@@ -197,15 +214,32 @@ def tratarDividaPaga(payload):
                 print(f"totem/divida/paga: rfid '{uid}' nao cadastrado", flush=True)
                 return
 
-            apagados = conexao.execute(
-                text('DELETE FROM "consumos" WHERE cpf = :cpf'),
-                {"cpf": usuario.cpf},
+            # O Node-RED atualiza payment por outro ramo do webhook; a mensagem
+            # ao totem pode chegar antes do COMMIT desse UPDATE.
+            prazo = time.monotonic() + 5
+            while True:
+                pagamento = conexao.execute(
+                    text('SELECT 1 FROM payment WHERE payment_id = :payment_id '
+                         'AND cpf = :cpf AND status = :status'),
+                    {"payment_id": payment_id, "cpf": usuario.cpf, "status": "RECEIVED"},
+                ).first()
+                if pagamento is not None or time.monotonic() >= prazo:
+                    break
+                time.sleep(0.2)
+            if pagamento is None:
+                print(f"totem/divida/paga: pagamento {payment_id} nao confirmado para {usuario.cpf}", flush=True)
+                return
+
+            quitados = conexao.execute(
+                text('UPDATE "consumos" SET pagou = TRUE '
+                     'WHERE cpf = :cpf AND pagou = FALSE AND id <= :ultimo_id'),
+                {"cpf": usuario.cpf, "ultimo_id": ultimo_id},
             ).rowcount
     except SQLAlchemyError as erro:
-        print(f"totem/divida/paga: erro ao limpar '{uid}': {erro}", flush=True)
+        print(f"totem/divida/paga: erro ao quitar '{uid}': {erro}", flush=True)
         return
 
-    print(f"totem/divida/paga: {apagados} consumo(s) apagados de {usuario.cpf}", flush=True)
+    print(f"totem/divida/paga: {quitados} consumo(s) quitados de {usuario.cpf}", flush=True)
 def recebeuMensagem(cliente, dados_usuario, mensagem):
     global leituraRFID
     global cpfAtual
@@ -472,7 +506,8 @@ def buscarUsuarioDoLink(idLink):
 def calcularDivida(cpf):
     with engine.connect() as conexao:
         linha = conexao.execute(
-            text('SELECT SUM(quantidade * preco) FROM "consumos" WHERE cpf = :cpf'),
+            text('SELECT SUM(quantidade * preco) FROM "consumos" '
+                 'WHERE cpf = :cpf AND pagou = FALSE'),
             {"cpf": cpf},
         ).first()
 
@@ -516,8 +551,8 @@ def tratarPedido():
         with engine.begin() as conexao:
             for item in itensPedido:
                 conexao.execute(
-                    text('INSERT INTO "consumos" (cpf, codigo_produto, quantidade, preco) '
-                         "VALUES (:cpf, :codigo, :quantidade, :preco)"),
+                    text('INSERT INTO "consumos" (cpf, codigo_produto, quantidade, preco, pagou) '
+                         "VALUES (:cpf, :codigo, :quantidade, :preco, FALSE)"),
                     {"cpf": usuario.cpf, "codigo": item["codigo"],
                      "quantidade": item["quantidade"], "preco": item["preco"]},
                 )
@@ -623,7 +658,7 @@ def verificarTabelas():
     testes = {
         "clientes": 'SELECT nome, cpf, link, rfid FROM "clientes" LIMIT 1',
         "produtos": 'SELECT id, nome, preco FROM "produtos" LIMIT 1',
-        "consumos": 'SELECT cpf, codigo_produto, quantidade, preco FROM "consumos" LIMIT 1',
+        "consumos": 'SELECT id, cpf, codigo_produto, quantidade, preco, pagou FROM "consumos" LIMIT 1',
     }
     for tabela, consulta in testes.items():
         try:

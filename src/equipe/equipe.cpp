@@ -63,6 +63,7 @@ bool lerUsuario(User &user) {
   if (user.cpfCnpj.length() == 0)
     user.cpfCnpj = jsonCampo(json, "cpf");
   user.divida = jsonCampo(json, "divida").toFloat();
+  user.ultimoConsumoId = jsonCampo(json, "ultimoConsumoId").toInt();
   return true;
 }
 
