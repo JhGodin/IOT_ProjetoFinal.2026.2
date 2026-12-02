@@ -16,6 +16,59 @@ descartado.
 O tópico `totem/rfid` continua sendo a publicação do totem para o servidor.
 Todos os totens assinantes de `rfid` recebem a mesma mensagem.
 
+## Compilar e gravar no VSCode (Windows)
+
+Passo a passo num PC novo. O `platformio.ini` é versionado: sem ele o PlatformIO
+não reconhece a pasta como projeto, então **não apague nem substitua** o da raiz.
+Ele segue o formato do `Projeto08` da disciplina (a mesma platform do pioarduino,
+a mesma `base_para_projeto` herdada com `extends`, as mesmas opções de gravação),
+só com um env por sketch nosso e as versões das bibliotecas travadas.
+
+1. Instalar a extensão **PlatformIO IDE** no VSCode. Ela traz o Python e o
+   toolchain dela; a extensão C/C++ da Microsoft não é necessária.
+2. Clonar o repositório e abrir a pasta clonada pelo próprio VSCode
+   (`File > Open Folder`) — o `platformio.ini` precisa estar na raiz da pasta
+   aberta. Vale clonar num caminho curto (`C:\iot`, por exemplo): caminho longo
+   demais estoura o limite de 260 caracteres do Windows no meio da compilação.
+3. Criar as credenciais (o arquivo real nunca vai pro Git):
+
+   ```
+   copy exemplos\credenciais.exemplo.h src\credenciais\credenciais.h
+   ```
+
+   e preencher WiFi + MQTT. Sem esse arquivo o firmware não compila.
+4. Compilar: `Ctrl+Alt+B`, ou o ✓ na barra de baixo. A **primeira** compilação
+   baixa ~1 GB de toolchain e bibliotecas, então precisa de internet e demora;
+   as seguintes são rápidas e offline.
+5. Ligar a placa na porta **USB nativa** do ESP32-S3 (a que fica do lado do
+   LED, não a do CP2102, se a sua placa tiver as duas). O Windows 10/11 a
+   reconhece como `USB Serial Device (COMx)` sem driver extra. Se nenhuma porta
+   aparecer: segurar o botão BOOT, plugar o cabo, soltar o BOOT.
+6. Gravar: a seta `→` na barra de baixo. A porta é detectada sozinha — não
+   existe `upload_port` fixo no `platformio.ini` de propósito, justamente pra
+   funcionar em COM3 no Windows e em `/dev/ttyACM0` no Linux sem editar nada.
+7. Mandar o `data/boot_esp.html` pro LittleFS da placa: na barra lateral do
+   PlatformIO, `Platform > Upload Filesystem Image`. Sem isso a tela de escolha
+   do papel não abre no celular (o totem responde "boot_esp.html nao
+   encontrado").
+8. Ver o Serial: o ícone de tomada na barra de baixo, 115200.
+
+Três envs, todos selecionáveis no seletor de env da barra de baixo:
+
+| env | o que é |
+| --- | --- |
+| `esp32-s3-devkitc-1` | o firmware do totem (é o padrão) |
+| `teste_rfid` | teste isolado do MFRC522: pisca o LED ao ler uma tag |
+| `login` | firmware antigo de login (`ESP_login.cpp`), fora do totem |
+
+Dois tropeços comuns no Windows:
+
+- **`Could not open COMx`** na gravação: o monitor serial está com a porta
+  aberta. Fechar o monitor (o 🗑 no painel) e gravar de novo.
+- **A placa grava mas o monitor fica vazio**: faltou
+  `-DARDUINO_USB_CDC_ON_BOOT=1` no `build_flags` do env. Os três já têm — se
+  criarem um env novo, ele precisa dessa flag também.
+
 ## Arquivos
 
 - `src/sites.cpp`: versao destinada ao ESP32.

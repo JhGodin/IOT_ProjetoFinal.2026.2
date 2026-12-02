@@ -19,13 +19,16 @@ __pycache__/
 *.map
 .pio/
 compile_commands.json
-platformio.ini
 
 # Setup Nix/direnv de uma maquina especifica (NixOS) -- nao e do projeto.
 /flake.nix
 /flake.lock
 /.envrc
 *E.md
+
+# Config que o PlatformIO IDE gera por maquina (caminhos absolutos do
+# toolchain local) -- cada PC gera o seu ao abrir a pasta no VSCode.
+/.vscode/
 
 # Toolchain/cache do PlatformIO e do Nix (so na maquina local)
 .platformio/
@@ -36,6 +39,9 @@ platformio.ini
 /include/
 /lib/
 /docs/
+
+# Banco SQLite de teste, gerado ao rodar o sites.py sem Postgres de verdade
+*.db
 
 # Arquivos temporarios de verificacao
 .verificacao*
