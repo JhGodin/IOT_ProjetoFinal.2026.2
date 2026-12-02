@@ -1,201 +1,241 @@
 # IOT_ProjetoFinal.2026.2
 
-Projeto Final de Internet das Coisas.
+**Sistema integrado de identificação, consumo, comunicação e pagamento para eventos utilizando Internet das Coisas (IoT).**
 
-Projeto de totem informativo e pagamento
+Projeto Final da disciplina de Internet das Coisas — 2026.2.
 
-## Entrada de RFID no firmware do totem
+## 1. Contextualização
 
-Os totens de entrada, saída e comida aceitam o UID pelo leitor físico ou por
-uma mensagem MQTT no tópico `rfid`, no mesmo broker já usado pelo projeto.
-Publique o UID como texto, por exemplo `E0 E0 95 13`, sem `retain`. Cada
-mensagem MQTT é consumida uma vez; se o leitor físico detectar uma tag na
-mesma tentativa de leitura, o UID físico tem prioridade e o MQTT pendente é
-descartado.
+Em eventos com grande circulação de pessoas, atividades como o cadastro de participantes, a realização de pedidos, o controle de consumo e o pagamento podem gerar filas, dificuldades operacionais e problemas no gerenciamento de informações.
 
-O `ESP_login.cpp` publica o UID em `rfid` para os totens e em `totem/rfid`
-para o servidor. O totem só aceita mensagens de `rfid` enquanto aguarda uma
-leitura; mensagens recebidas durante outro atendimento são descartadas. Ao
-conectar, ele limpa um eventual valor retido nesse tópico de eventos.
+O projeto propõe o desenvolvimento de um sistema integrado de totens inteligentes, capaz de centralizar essas atividades por meio da identificação individual dos consumidores utilizando a tecnologia RFID (*Radio Frequency Identification*).
 
-O tópico `totem/rfid` continua sendo a publicação do totem para o servidor.
-Todos os totens assinantes de `rfid` recebem a mesma mensagem.
+A solução integra sistemas embarcados, uma placa de circuito impresso desenvolvida especificamente para o projeto, comunicação MQTT, um servidor web desenvolvido em Flask, um banco de dados PostgreSQL e um sistema de pagamento via PIX.
 
-## Compilar e gravar no VSCode (Windows)
+Dessa forma, estabelece-se uma comunicação entre dispositivos físicos e aplicações digitais, aplicando os conceitos de Internet das Coisas a um cenário real de utilização.
 
-Passo a passo num PC novo. O `platformio.ini` é versionado: sem ele o PlatformIO
-não reconhece a pasta como projeto, então **não apague nem substitua** o da raiz.
-Ele segue o formato do `Projeto08` da disciplina (a mesma platform do pioarduino,
-a mesma `base_para_projeto` herdada com `extends`, as mesmas opções de gravação),
-só com um env por sketch nosso e as versões das bibliotecas travadas.
+## 2. Objetivos do projeto
 
-1. Instalar a extensão **PlatformIO IDE** no VSCode. Ela traz o Python e o
-   toolchain dela; a extensão C/C++ da Microsoft não é necessária.
-2. Clonar o repositório e abrir a pasta clonada pelo próprio VSCode
-   (`File > Open Folder`) — o `platformio.ini` precisa estar na raiz da pasta
-   aberta. Vale clonar num caminho curto (`C:\iot`, por exemplo): caminho longo
-   demais estoura o limite de 260 caracteres do Windows no meio da compilação.
-3. Criar as credenciais (o arquivo real nunca vai pro Git):
+O projeto tem como objetivo desenvolver uma infraestrutura que permita automatizar e centralizar o gerenciamento de consumidores durante um evento.
 
-   ```
-   copy exemplos\credenciais.exemplo.h src\credenciais\credenciais.h
-   ```
+Entre seus principais objetivos, destacam-se:
 
-   e preencher WiFi + MQTT. Sem esse arquivo o firmware não compila.
-4. Compilar: `Ctrl+Alt+B`, ou o ✓ na barra de baixo. A **primeira** compilação
-   baixa ~1 GB de toolchain e bibliotecas, então precisa de internet e demora;
-   as seguintes são rápidas e offline.
-5. Ligar a placa na porta **USB nativa** do ESP32-S3 (a que fica do lado do
-   LED, não a do CP2102, se a sua placa tiver as duas). O Windows 10/11 a
-   reconhece como `USB Serial Device (COMx)` sem driver extra. Se nenhuma porta
-   aparecer: segurar o botão BOOT, plugar o cabo, soltar o BOOT.
-6. Gravar: a seta `→` na barra de baixo. A porta é detectada sozinha — não
-   existe `upload_port` fixo no `platformio.ini` de propósito, justamente pra
-   funcionar em COM3 no Windows e em `/dev/ttyACM0` no Linux sem editar nada.
-7. Mandar o `data/boot_esp.html` pro LittleFS da placa: na barra lateral do
-   PlatformIO, `Platform > Upload Filesystem Image`. Sem isso a tela de escolha
-   do papel não abre no celular (o totem responde "boot_esp.html nao
-   encontrado").
-8. Ver o Serial: o ícone de tomada na barra de baixo, 115200.
+- Identificar individualmente os participantes por meio da tecnologia RFID.
+- Associar os dados cadastrais de cada consumidor a um identificador físico e a um endereço eletrônico individual.
+- Disponibilizar um cardápio digital personalizado, acessível por QR Code.
+- Registrar os pedidos e contabilizar o consumo individual.
+- Possibilitar a realização de um pagamento consolidado ao final do evento.
+- Permitir o envio centralizado de informações e avisos aos totens.
+- Desenvolver uma PCB dedicada à integração dos componentes eletrônicos.
+- Integrar dispositivos embarcados, serviços web e sistemas de gerenciamento de dados.
 
-Três envs, todos selecionáveis no seletor de env da barra de baixo:
+## 3. Funcionamento geral
 
-| env | o que é |
-| --- | --- |
-| `esp32-s3-devkitc-1` | o firmware do totem (é o padrão) |
-| `teste_rfid` | teste isolado do MFRC522: pisca o LED ao ler uma tag |
-| `login` | firmware antigo de login (`ESP_login.cpp`), fora do totem |
+Ao ingressar no evento, o participante realiza um cadastro contendo seus dados pessoais e recebe um identificador RFID. Durante esse processo, o servidor estabelece uma associação entre o CPF do consumidor, o UID da tag RFID e um link individual de acesso ao cardápio digital.
 
-Dois tropeços comuns no Windows:
+Ao longo do evento, o consumidor pode aproximar seu RFID de um dos totens de alimentação. O dispositivo realiza uma consulta ao servidor, identifica o participante e apresenta um QR Code correspondente ao seu cardápio.
 
-- **`Could not open COMx`** na gravação: o monitor serial está com a porta
-  aberta. Fechar o monitor (o 🗑 no painel) e gravar de novo.
-- **A placa grava mas o monitor fica vazio**: faltou
-  `-DARDUINO_USB_CDC_ON_BOOT=1` no `build_flags` do env. Os três já têm — se
-  criarem um env novo, ele precisa dessa flag também.
+Ao escanear o QR Code com seu celular, o consumidor é direcionado à interface web, na qual pode consultar os produtos disponíveis, selecionar suas quantidades e confirmar o pedido.
 
-## Arquivos
+Os pedidos são registrados no banco de dados e associados ao respectivo consumidor, permitindo o cálculo do valor acumulado durante o evento.
 
-- `src/sites.cpp`: versao destinada ao ESP32.
-- `src/sites_teste.cpp`: adaptacao para testes locais no Windows.
-- `src/certificados.h`: certificados publicos usados na configuracao TLS.
-- `src/credenciais.exemplo.h`: modelo de configuracao do laboratório.
-- `data/login.html`: formulario para o cadastro.
-- `pdf/Resumo08.pdf`: material de referencia da aula.
+Por fim, ao utilizar o totem de saída, o participante é novamente identificado pelo RFID. O sistema consulta o valor devido e solicita a geração de uma cobrança via PIX, apresentando o QR Code de pagamento no display do totem.
 
-## Configuracao local
+Após a confirmação do pagamento, o sistema realiza a baixa dos consumos associados ao participante.
 
-Copie `src/credenciais.exemplo.h` para `src/credenciais.h` e preencha os dados
-de Wi-Fi e MQTT. O arquivo real de credenciais e `credenciais.txt` sao locais
-e nao devem ser versionados.
+### 3.1. Fluxo de utilização
 
-## Estado atual
+1. Cadastro dos dados pessoais do consumidor.
+2. Associação entre CPF, RFID e link individual.
+3. Identificação do consumidor no totem de alimentação.
+4. Exibição do QR Code de acesso ao cardápio.
+5. Seleção e confirmação dos produtos pelo celular.
+6. Registro dos pedidos no banco de dados.
+7. Identificação do consumidor no totem de saída.
+8. Consulta do valor acumulado.
+9. Geração e apresentação do QR Code PIX.
+10. Confirmação do pagamento e baixa do consumo.
 
-A versao ESP32 depende de configurar a placa, as bibliotecas e a porta TLS
-do broker (`portaTLS`, ainda pendente no codigo). O formulario envia os dados
-por POST e o programa monta um JSON para publicar em `totem/login`.
-A gravacao local do JSON ainda nao foi implementada.
+## 4. Arquitetura do sistema
 
-A adaptacao Windows ainda usa `/cadastro`, leitura de `data/ajustes.html` e
-somente GET. Ela precisa ser sincronizada com o formulario atual, renomeado
-para `data/login.html`, e com as novas rotas, POST e MQTT da versao ESP32.
+A arquitetura é composta por diferentes módulos que atuam de forma integrada, separando as responsabilidades de identificação, processamento, armazenamento, comunicação e apresentação das informações.
 
-## Compilacao do teste Windows
+| Componente | Responsabilidade |
+|---|---|
+| ESP32-S3 | Processamento e controle dos totens físicos. |
+| MFRC522 | Leitura dos identificadores RFID. |
+| Display E-Paper WeAct 2,9″ | Apresentação de instruções, informações, avisos e QR Codes. |
+| PCB dedicada | Integração elétrica e física dos componentes eletrônicos. |
+| SPI | Comunicação local entre o microcontrolador e os periféricos. |
+| MQTT | Comunicação entre dispositivos embarcados e serviços do sistema. |
+| Flask | Processamento das requisições, regras de negócio e interfaces web. |
+| PostgreSQL | Armazenamento e gerenciamento dos dados do sistema. |
+| Node-RED | Integração e processamento do fluxo de pagamentos. |
+| Grafana | Visualização e monitoramento de informações do sistema. |
 
-Com MinGW-w64 instalado, execute na raiz do projeto:
+### 4.1. Sistemas embarcados
 
-```powershell
-g++ -std=c++17 src/sites_teste.cpp -o sites_teste.exe -lws2_32
-.\sites_teste.exe
-```
+Os totens utilizam microcontroladores ESP32-S3, responsáveis pela leitura dos dispositivos RFID, comunicação com o servidor e apresentação das informações ao usuário.
 
-Os executaveis sao gerados localmente e nao sao enviados ao GitHub.
+O firmware foi estruturado de maneira modular, permitindo que um mesmo dispositivo assuma diferentes funções conforme sua configuração inicial.
 
-## Arquivos HTML na placa
+A comunicação local entre o microcontrolador, o leitor RFID e o display é realizada por meio do protocolo SPI, enquanto a comunicação entre os totens e os serviços externos ocorre por meio do protocolo MQTT.
 
-Com o ambiente da placa configurado no PlatformIO, use as tarefas
-`Build Filesystem Image` e `Upload Filesystem Image` para enviar a pasta `data`
-ao LittleFS. O arquivo e acessado na placa como `/login.html`.
-Ao configurar a compilacao do ESP32, exclua `src/sites_teste.cpp`, que e
-especifico do Windows.
+Essa separação permite distinguir a comunicação interna do hardware da comunicação distribuída entre os dispositivos e o servidor.
 
-## Produtos, cardápio e registro de consumo (Gabriel, semanas 1 e 2)
+### 4.2. Desenvolvimento da PCB
 
-> Observação: as seções acima ("Arquivos", "Configuracao local", "Estado atual",
-> "Compilacao do teste Windows") descrevem a versão antiga do servidor em C++.
-> O servidor atual é o `src/sites.py` (Flask), descrito abaixo.
+Com o objetivo de integrar os componentes eletrônicos dos totens, foi desenvolvida uma placa de circuito impresso (PCB — *Printed Circuit Board*) utilizando a plataforma EasyEDA.
 
-### Banco de dados
+A placa reúne as conexões entre o microcontrolador ESP32-S3, o leitor RFID MFRC522 e o display E-Paper WeAct de 2,9 polegadas.
 
-O servidor usa três tabelas do PostgreSQL do grupo, criadas no Beekeeper Studio.
-O `banco/tabelas.sql` não cria tabelas: documenta as colunas esperadas e traz as consultas usadas.
+Sua implementação busca reduzir a quantidade de conexões externas, organizar a distribuição dos sinais elétricos, facilitar a montagem dos dispositivos e aumentar a confiabilidade do sistema.
 
-- `clientes`: id, nome, cpf, rfid, link, email, celular.
-- `produtos`: id, nome, preco (em centavos, como no Projeto 04: 2500 = R$ 25,00).
-- `consumos`: uma linha por produto pedido - cpf, codigo_produto, quantidade e preco no
-  momento da compra (id e data_hora automáticos), mais `pagou` (booleano) e
-  `payment_id` (identificador da cobrança que quitou o registro).
-  O servidor cria essas colunas ao iniciar, com `FALSE` para novos consumos;
-  após a confirmação do PIX, marca como `TRUE` os consumos daquela cobrança.
-  A dívida e o total mostrado na loja somam somente `pagou = FALSE`.
-- `payment`: o fluxo Node-RED grava `payment_id`, `cpf` e `status`. A quitação
-  confere o ID, o CPF e o estado `RECEIVED` nessa tabela. O servidor também
-  assina `paymentReceived`: quando a soma pendente coincide exatamente com o
-  valor recebido, quita os consumos sem depender do aviso do totem.
+Além da integração física dos componentes, o desenvolvimento da placa envolveu desafios relacionados à comunicação SPI e à integridade dos sinais elétricos.
 
-Consumos antigos recebem `pagou = FALSE` na migração. Se já houve pagamentos
-antes dessa mudança, confira os recibos e marque os consumos correspondentes
-como pagos no banco; o CPF sozinho não permite identificar com segurança quais
-compras foram quitadas quando há várias visitas.
-Depois de conferir os IDs dos consumos quitados, use por exemplo
-`UPDATE consumos SET pagou = TRUE WHERE id IN (1, 2);`, substituindo os IDs
-pelos registros efetivamente pagos.
+#### 4.2.1. Esquemático elétrico
 
-Ao ligar, o servidor confere essas tabelas e mostra no terminal `Tabela ...: ok` ou o erro.
+O esquemático foi elaborado considerando o compartilhamento do barramento SPI (*Serial Peripheral Interface*) entre o leitor RFID e o display.
 
-### Rotas do `src/sites.py`
+Embora ambos os periféricos utilizem sinais comuns de comunicação, cada dispositivo possui um sinal independente de seleção, permitindo que o ESP32 determine com qual componente deseja se comunicar.
 
-Produtos (semana 1), só para o organizador:
+<p align="center">
+  <img src="docs/imagens/PCB_schematic.png" alt="Esquemático elétrico da PCB" width="850">
+  <br>
+  <em>Figura 1 — Esquemático elétrico desenvolvido no EasyEDA.</em>
+</p>
 
-- `GET /produtos`: pede o login do organizador (o mesmo usuário e senha de `/avisos`,
-  `ADMIN_USUARIO` e `ADMIN_SENHA` do `credenciais.py`) e lista os produtos com código e preço.
-- `POST /produtos`: cadastra um produto (nome e preço em reais, como `25,90`, guardado em
-  centavos) ou remove um existente. Não é preciso fazer INSERT no banco.
+| Sinal | GPIO | Dispositivo |
+|---|---|---|
+| SCK — Clock | GPIO 12 | RFID e display |
+| MOSI — Transmissão de dados | GPIO 11 | RFID e display |
+| MISO — Recepção de dados | GPIO 13 | RFID |
+| CS/SS — Seleção do dispositivo | GPIO 10 | Display |
+| SDA/SS — Seleção do dispositivo | GPIO 46 | RFID |
+| RESET | GPIO 15 | Display |
+| RESET | GPIO 17 | RFID |
+| BUSY | GPIO 16 | Display |
+| D/C — Dados ou comandos | GPIO 14 | Display |
 
-Consumo (semana 2):
+> **Observação:** Os GPIOs 16 (BUSY) e 14 (D/C), responsáveis por sinais de controle do display E-Paper, não possuem conexões implementadas nas trilhas da PCB. Dessa forma, suas respectivas ligações entre o ESP32-S3 e o display serão realizadas externamente por meio de jumpers.
 
-- `GET /loja?id=...`: confere o `id` do link do cliente (coluna `link`), busca os produtos
-  no banco e mostra `templates/loja.html` com nome e preço.
-- `POST /loja?id=...`: lê as quantidades (`item1`, `item2`, ... = código do produto), valida
-  (quantidade não numérica/negativa ou pedido vazio), grava em `consumos` e mostra
-  `templates/pedido_confirmado.html` com o total do pedido e o total já consumido pelo cliente.
-- Erros do pedido aparecem em `templates/pedido_invalido.html`.
+Nesse contexto, o pino identificado como SDA no módulo MFRC522 desempenha a função de seleção do dispositivo (SS/CS), uma vez que o módulo opera utilizando o protocolo SPI.
 
-O link gerado no cadastro usa o endereço em que o servidor foi aberto (por exemplo
-`http://localhost:5000/loja?id=...`), não mais o IP fixo do ESP. Para clientes cadastrados
-antes dessa mudança, o `banco/tabelas.sql` tem um `UPDATE` que corrige os links antigos.
+A utilização de um barramento compartilhado permite reduzir a quantidade de pinos ocupados no microcontrolador, mas exige um controle adequado dos sinais de seleção e das configurações de comunicação de cada periférico.
 
-### Estilo único (`src/static/estilo.css`)
+Os componentes utilizam alimentação de 3,3 V e uma referência de terra comum, conforme o esquemático desenvolvido.
 
-O CSS que se repetia em cada página (cards, botões, formulário, controles de
-quantidade, tabela) fica em `src/static/estilo.css`. Cada página do Flask importa com:
+#### 4.2.2. Desafios na comunicação SPI
 
-```html
-<link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
-```
+Um dos principais desafios encontrados durante o desenvolvimento do hardware esteve relacionado à comunicação SPI, especialmente à integração do leitor RFID com o display E-Paper.
 
-O Flask serve a pasta `static` sozinho. Já usam: `loja.html`, `pedido_confirmado.html`,
-`pedido_invalido.html` e `produtos.html`. As demais páginas podem trocar o `<style>` por essa linha.
-O `templates/cardapio.html` original continua igual (é o usado pelo `ESP_cardapio.cpp`);
-o `loja.html` é a mesma página, mas com os itens vindos do banco.
+Por se tratar de um protocolo de comunicação síncrona, a transmissão e a interpretação dos dados dependem diretamente do sinal de clock (SCK), responsável por estabelecer os instantes nos quais os bits devem ser transmitidos e interpretados pelos dispositivos.
 
-### Como testar
+Dessa forma, perturbações nesse sinal podem comprometer a sincronização entre o microcontrolador e os periféricos.
 
-1. Copiar `exemplos/credenciais.exemplo.py` para `src/credenciais/credenciais.py` e preencher
-   (banco, MQTT e `ADMIN_USUARIO`/`ADMIN_SENHA`).
-2. Dentro da pasta `src`, rodar `python sites.py`. O terminal deve mostrar `Tabela clientes: ok`,
-   `Tabela produtos: ok` e `Tabela consumos: ok`.
-3. Abrir `http://localhost:5000/produtos`, entrar como organizador e cadastrar alguns produtos.
-4. Fazer um cadastro em `http://localhost:5000/` (nome e CPF válido).
-5. No Beekeeper, rodar `SELECT nome, link FROM clientes;` e abrir o link do cliente no navegador.
-6. Escolher os itens, confirmar e conferir as linhas novas em `consumos`.
+Entre os principais fatores considerados durante o desenvolvimento da PCB, destacam-se:
+
+- Interferência eletromagnética entre trilhas próximas.
+- Acoplamento indesejado entre sinais digitais (*crosstalk*).
+- Comprimento e posicionamento das trilhas.
+- Reflexões e distorções dos sinais elétricos.
+- Continuidade dos caminhos de retorno de corrente pelo GND.
+- Controle dos sinais de seleção dos dispositivos conectados ao mesmo barramento.
+- Compatibilidade entre as frequências e os modos de operação SPI utilizados pelos periféricos.
+
+O compartilhamento do barramento exige que apenas o periférico selecionado participe da comunicação correspondente. Dessa forma, o controle incorreto dos sinais CS pode provocar conflitos de comunicação, independentemente da qualidade do roteamento da placa.
+
+Já os problemas relacionados à integridade dos sinais podem ocasionar falhas intermitentes na leitura dos identificadores RFID, erros na transmissão de dados e dificuldades na atualização do display.
+
+#### 4.2.3. Roteamento e distribuição das camadas
+
+Para minimizar possíveis interferências, foi adotada uma PCB de duas camadas de cobre (*Top Layer* e *Bottom Layer*), permitindo uma distribuição mais adequada das conexões elétricas.
+
+<p align="center">
+  <img src="docs/imagens/PCB.png" alt="Layout e roteamento da PCB" width="600">
+  <br>
+  <em>Figura 2 — Layout e distribuição das trilhas da PCB desenvolvida no EasyEDA.</em>
+</p>
+
+Uma das estratégias de roteamento adotadas consiste em utilizar uma camada distinta para as trilhas responsáveis pela distribuição do sinal de clock, buscando reduzir sua proximidade e seu paralelismo com outras trilhas de comunicação.
+
+Essa separação é particularmente relevante devido às rápidas transições de tensão presentes no sinal SCK, que podem produzir interferências em trilhas adjacentes por meio de acoplamentos capacitivos e indutivos.
+
+Considerando que o sinal de clock é compartilhado entre o leitor RFID e o display, sua integridade é fundamental para o funcionamento de ambos os periféricos.
+
+A distribuição das trilhas entre as duas camadas, associada à manutenção de uma referência de terra adequada, busca proporcionar:
+
+- Redução do acoplamento entre sinais.
+- Maior integridade do sinal de clock.
+- Redução de possíveis interferências eletromagnéticas.
+- Melhor organização das conexões elétricas.
+- Maior estabilidade na comunicação entre os periféricos.
+- Redução da quantidade de conexões externas.
+
+A separação das trilhas entre camadas não constitui uma exigência do protocolo SPI, mas uma decisão de projeto voltada à melhoria da integridade dos sinais. Sua eficácia depende também da geometria das trilhas, da continuidade do plano de terra e dos caminhos de retorno das correntes.
+
+O desenvolvimento da PCB representa, portanto, uma etapa importante na transição de um protótipo experimental para um dispositivo integrado, compacto e com maior potencial de confiabilidade operacional.
+
+### 4.3. Comunicação MQTT
+
+O protocolo MQTT é utilizado para estabelecer a comunicação entre os totens e os serviços responsáveis pelo processamento das informações.
+
+Por meio de uma arquitetura baseada em publicação e assinatura de tópicos, os dispositivos conseguem solicitar informações ao servidor, transmitir identificadores RFID, receber respostas e apresentar avisos enviados pela organização.
+
+Diferentemente do protocolo SPI, empregado na comunicação local entre os componentes eletrônicos, o MQTT permite a troca de informações entre dispositivos distribuídos e serviços conectados à rede.
+
+Essa abordagem permite separar o processamento das informações da interação física com o consumidor, além de favorecer a expansão do sistema mediante a inclusão de novos totens.
+
+### 4.4. Servidor web
+
+O servidor, desenvolvido em Python com o framework Flask, constitui a principal camada de aplicação do sistema.
+
+Suas responsabilidades incluem:
+
+- Cadastro e gerenciamento dos consumidores.
+- Associação entre RFID, CPF e link individual.
+- Disponibilização do cardápio digital.
+- Gerenciamento dos produtos.
+- Processamento e registro dos pedidos.
+- Consulta do valor acumulado por consumidor.
+- Processamento das mensagens MQTT.
+- Gerenciamento dos avisos enviados aos totens.
+- Atualização dos registros de consumo após a confirmação do pagamento.
+
+O servidor atua como intermediário entre os dispositivos físicos, as interfaces utilizadas pelos consumidores e o banco de dados.
+
+### 4.5. Banco de dados
+
+O PostgreSQL é utilizado para armazenar e relacionar as informações necessárias ao funcionamento do sistema.
+
+A comunicação entre o servidor e o banco de dados é realizada por meio da biblioteca SQLAlchemy.
+
+A centralização dessas informações permite que diferentes totens consultem os dados de um mesmo consumidor, independentemente do dispositivo utilizado para realizar o cadastro ou acessar o cardápio.
+
+### 4.6. Pagamentos e monitoramento
+
+O Node-RED é utilizado na integração do fluxo de pagamentos, intermediando as solicitações de cobrança e o retorno das informações necessárias à apresentação do QR Code PIX.
+
+O repositório também disponibiliza uma configuração de dashboard para o Grafana, destinada à visualização de informações em uma sala de controle.
+
+A integração dessas ferramentas permite estabelecer uma divisão entre o processamento das regras de negócio, a comunicação com os serviços de pagamento e a visualização das informações do evento.
+
+## 5. Modalidades de totem
+
+O firmware contempla quatro modalidades de operação, permitindo a distribuição dos dispositivos de acordo com as necessidades do evento.
+
+A utilização de uma arquitetura de hardware compartilhada permite empregar os mesmos componentes eletrônicos para diferentes funcionalidades, alterando o comportamento do dispositivo por meio de sua configuração e do firmware.
+
+### 5.1. Totem de entrada
+
+Responsável pela identificação inicial e pelo auxílio ao cadastro dos participantes.
+
+O dispositivo apresenta um QR Code de acesso à página de cadastro e realiza a leitura do identificador RFID, permitindo sua associação aos dados fornecidos pelo consumidor.
+
+### 5.2. Totem de alimentação
+
+Responsável por disponibilizar o acesso ao cardápio digital.
+
+Ao realizar a leitura de um RFID, o dispositivo solicita ao servidor o nome e o link individual do consumidor. Em seguida, apresenta um QR Code que direciona o participante à interface de pedidos.
+
+O processamento da compra ocorre no servidor web
