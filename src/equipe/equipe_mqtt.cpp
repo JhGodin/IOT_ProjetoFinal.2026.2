@@ -15,6 +15,8 @@ static MQTTClient mqtt(4096);
 static char topicoPaymentQrCode[40] = "";
 static String idPagamentoAguardado;
 static bool pagamentoRecebido = false;
+static String rfidMqttPendente;
+static bool novoRfidMqtt = false;
 
 // Papel escolhido pela tela de configuração, não mais por TOTEM_PAPEL: dois
 // totens com o mesmo firmware podem acabar com papéis diferentes.
@@ -49,6 +51,16 @@ static bool equipeMqttResposta(const char *topicoResposta, String &jsonRecebido)
 
 static void aoChegarMensagem(String topico, String payload)
 {
+  if (topico == TOPICO_RFID_ENTRADA)
+  {
+    payload.trim();
+    if (payload.length() == 0) return;
+    payload.toUpperCase();
+    rfidMqttPendente = payload;
+    novoRfidMqtt = true;
+    return;
+  }
+
   if (topico == TOPICO_PAGAMENTO_RECEBIDO)
   {
     JsonDocument doc;
@@ -124,6 +136,8 @@ void equipeMqttLoop()
           Serial.println("MQTT: subscribe() falhou em " + String(slots[i].topico));
       }
       mqtt.subscribe(TOPICO_PAGAMENTO_RECEBIDO);
+      if (!mqtt.subscribe(TOPICO_RFID_ENTRADA))
+        Serial.println("MQTT: subscribe() falhou em " TOPICO_RFID_ENTRADA);
     }
     else
     {
@@ -251,6 +265,20 @@ bool equipeMqttPagamentoConfirmado(const String &idPagamento)
 bool equipeMqttPronto()
 {
   return WiFi.status() == WL_CONNECTED && mqtt.connected();
+}
+
+bool equipeMqttLerRfid(String &uid)
+{
+  if (!novoRfidMqtt) return false;
+  uid = rfidMqttPendente;
+  equipeMqttDescartarRfid();
+  return true;
+}
+
+void equipeMqttDescartarRfid()
+{
+  rfidMqttPendente = "";
+  novoRfidMqtt = false;
 }
 
 bool equipeMqttPublicar(const char *topico, const String &payload)

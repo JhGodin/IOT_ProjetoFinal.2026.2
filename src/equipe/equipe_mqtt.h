@@ -12,6 +12,8 @@
 
 // Tópicos já em produção (ESP_login.cpp / sites.py).
 #define TOPICO_RFID               "totem/rfid"
+// UID recebido pelo totem; separado de totem/rfid, que ele publica ao servidor.
+#define TOPICO_RFID_ENTRADA       "rfid"
 // Anuncio do totem pra sites.py gravar em "totens" (ver main.cpp). Sem
 // resposta -- não é o contrato de usuario/pix/cardapio, é só cadastro.
 #define TOPICO_TOTEM_REGISTRO     "totem/registro"
@@ -45,6 +47,12 @@ void equipeMqttLoop();
 bool equipeMqttPronto();
 
 bool equipeMqttPublicar(const char *topico, const String &payload);
+
+/// Consome uma única vez o último UID recebido em rfid.
+bool equipeMqttLerRfid(String &uid);
+
+/// Descarta o UID MQTT pendente quando uma leitura física tem prioridade.
+void equipeMqttDescartarRfid();
 
 /// Monta o JSON do pedido PIX e o envia uma única vez para totem/pix/pedido.
 /// `cpfCnpj` vai como String de propósito: convertê-lo para número come os
