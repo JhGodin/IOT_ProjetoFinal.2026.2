@@ -1,9 +1,4 @@
 # Credenciais locais
-/credenciais.txt
-/src/credenciais.h
-/src/credenciais.py
-/src/credenciais/credenciais.h
-/src/credenciais/credenciais.py
 .env
 .env.*
 .venv/
