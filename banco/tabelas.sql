@@ -7,11 +7,12 @@
 --   produtos (id, nome, preco)
 --       cardapio. preco em centavos, como no Projeto 04: 2500 = R$ 25,00
 --       os produtos sao cadastrados pela pagina /produtos do servidor, sem INSERT manual
---   consumos (id, cpf, codigo_produto, quantidade, preco, pagou, ...)
+--   consumos (id, cpf, codigo_produto, quantidade, preco, pagou, payment_id, ...)
 --       uma linha por produto de cada pedido feito em /loja (como a tabela consumos do Projeto 05)
 --       preco guarda o preco do produto no momento da compra
 --       id e data_hora devem ser automaticos, porque o servidor nao envia esses campos
 --       pagou e booleano: FALSE = pendente, TRUE = quitado; o servidor cria a coluna ao iniciar
+--       payment_id registra a cobranca que quitou o consumo e impede processa-la duas vezes
 --   payment (payment_id, cpf, status, ...)
 --       o ID e o CPF confirmados identificam qual cobranca quitou os consumos
 --   totens (id, tipo)

@@ -59,6 +59,9 @@ with engine.begin() as conexao:
     conexao.execute(text(
         'ALTER TABLE "consumos" ADD COLUMN IF NOT EXISTS pagou BOOLEAN NOT NULL DEFAULT FALSE'
     ))
+    conexao.execute(text(
+        'ALTER TABLE "consumos" ADD COLUMN IF NOT EXISTS payment_id TEXT'
+    ))
 
 
 
@@ -82,7 +85,7 @@ def ConectarMQTT(cliente, dados_usuario, flags, codigo, propriedades):
         return
 
     topicos = ("totem/rfid", "totem/registro", "totem/usuario/pedido",
-               "totem/cardapio/pedido", "totem/divida/paga")
+               "totem/cardapio/pedido", "totem/divida/paga", "paymentReceived")
     for topico in topicos:
         resultado, _ = cliente.subscribe(topico, qos=0)
         if resultado != mqtt_python.MQTT_ERR_SUCCESS:
@@ -230,16 +233,84 @@ def tratarDividaPaga(payload):
                 print(f"totem/divida/paga: pagamento {payment_id} nao confirmado para {usuario.cpf}", flush=True)
                 return
 
+            if conexao.execute(
+                text('SELECT 1 FROM "consumos" WHERE payment_id = :payment_id LIMIT 1'),
+                {"payment_id": payment_id},
+            ).first() is not None:
+                return
+
             quitados = conexao.execute(
-                text('UPDATE "consumos" SET pagou = TRUE '
+                text('UPDATE "consumos" SET pagou = TRUE, payment_id = :payment_id '
                      'WHERE cpf = :cpf AND pagou = FALSE AND id <= :ultimo_id'),
-                {"cpf": usuario.cpf, "ultimo_id": ultimo_id},
+                {"cpf": usuario.cpf, "ultimo_id": ultimo_id, "payment_id": payment_id},
             ).rowcount
     except SQLAlchemyError as erro:
         print(f"totem/divida/paga: erro ao quitar '{uid}': {erro}", flush=True)
         return
 
     print(f"totem/divida/paga: {quitados} consumo(s) quitados de {usuario.cpf}", flush=True)
+
+
+def tratarPagamentoRecebido(payload):
+    # O webhook chega pelo Node-RED mesmo quando o aviso posterior do totem
+    # falha. A tabela payment guarda value em centavos (fluxo Node-RED).
+    try:
+        dados = json.loads(payload)
+        pagamento = dados.get("payment", {})
+        if (dados.get("event") != "PAYMENT_RECEIVED" or
+                pagamento.get("status") != "RECEIVED"):
+            return
+        payment_id = pagamento.get("id")
+        if not isinstance(payment_id, str) or not payment_id:
+            return
+    except (ValueError, AttributeError):
+        print("paymentReceived: payload invalido", flush=True)
+        return
+
+    try:
+        with engine.begin() as conexao:
+            # O INSERT em payment pode chegar pouco depois da publicacao MQTT.
+            prazo = time.monotonic() + 5
+            while True:
+                cobranca = conexao.execute(
+                    text('UPDATE payment SET status = :status '
+                         'WHERE payment_id = :payment_id RETURNING cpf, value'),
+                    {"status": "RECEIVED", "payment_id": payment_id},
+                ).first()
+                if cobranca is not None or time.monotonic() >= prazo:
+                    break
+                time.sleep(0.2)
+            if cobranca is None:
+                print(f"paymentReceived: {payment_id} ausente em payment", flush=True)
+                return
+            if conexao.execute(
+                text('SELECT 1 FROM "consumos" WHERE payment_id = :payment_id LIMIT 1'),
+                {"payment_id": payment_id},
+            ).first() is not None:
+                return
+
+            pendentes = conexao.execute(
+                text('SELECT COALESCE(SUM(quantidade * preco), 0) AS total, '
+                     'COALESCE(MAX(id), 0) AS ultimo_id FROM "consumos" '
+                     'WHERE cpf = :cpf AND pagou = FALSE'),
+                {"cpf": cobranca.cpf},
+            ).one()
+            if pendentes.total <= 0 or pendentes.total != cobranca.value:
+                print(f"paymentReceived: {payment_id} exige conciliacao; "
+                      f"cobranca={cobranca.value}, pendente={pendentes.total}", flush=True)
+                return
+
+            quitados = conexao.execute(
+                text('UPDATE "consumos" SET pagou = TRUE, payment_id = :payment_id '
+                     'WHERE cpf = :cpf AND pagou = FALSE AND id <= :ultimo_id'),
+                {"payment_id": payment_id, "cpf": cobranca.cpf,
+                 "ultimo_id": pendentes.ultimo_id},
+            ).rowcount
+    except SQLAlchemyError as erro:
+        print(f"paymentReceived: erro ao quitar {payment_id}: {erro}", flush=True)
+        return
+    print(f"paymentReceived: {quitados} consumo(s) quitados", flush=True)
+
 def recebeuMensagem(cliente, dados_usuario, mensagem):
     global leituraRFID
     global cpfAtual
@@ -258,6 +329,9 @@ def recebeuMensagem(cliente, dados_usuario, mensagem):
         return
     if mensagem.topic == "totem/divida/paga":
         tratarDividaPaga(payload)
+        return
+    if mensagem.topic == "paymentReceived":
+        tratarPagamentoRecebido(payload)
         return
 
     if mensagem.topic != "totem/rfid" or mensagem.retain:
@@ -658,7 +732,7 @@ def verificarTabelas():
     testes = {
         "clientes": 'SELECT nome, cpf, link, rfid FROM "clientes" LIMIT 1',
         "produtos": 'SELECT id, nome, preco FROM "produtos" LIMIT 1',
-        "consumos": 'SELECT id, cpf, codigo_produto, quantidade, preco, pagou FROM "consumos" LIMIT 1',
+        "consumos": 'SELECT id, cpf, codigo_produto, quantidade, preco, pagou, payment_id FROM "consumos" LIMIT 1',
     }
     for tabela, consulta in testes.items():
         try:

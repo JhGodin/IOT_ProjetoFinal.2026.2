@@ -133,12 +133,15 @@ O `banco/tabelas.sql` não cria tabelas: documenta as colunas esperadas e traz a
 - `clientes`: id, nome, cpf, rfid, link, email, celular.
 - `produtos`: id, nome, preco (em centavos, como no Projeto 04: 2500 = R$ 25,00).
 - `consumos`: uma linha por produto pedido - cpf, codigo_produto, quantidade e preco no
-  momento da compra (id e data_hora automáticos), mais `pagou` (booleano).
-  O servidor cria `pagou` ao iniciar, com `FALSE` para novos consumos; após a
-  confirmação do PIX, marca como `TRUE` apenas os consumos daquela cobrança.
+  momento da compra (id e data_hora automáticos), mais `pagou` (booleano) e
+  `payment_id` (identificador da cobrança que quitou o registro).
+  O servidor cria essas colunas ao iniciar, com `FALSE` para novos consumos;
+  após a confirmação do PIX, marca como `TRUE` os consumos daquela cobrança.
   A dívida e o total mostrado na loja somam somente `pagou = FALSE`.
 - `payment`: o fluxo Node-RED grava `payment_id`, `cpf` e `status`. A quitação
-  confere o ID, o CPF e o estado `RECEIVED` nessa tabela.
+  confere o ID, o CPF e o estado `RECEIVED` nessa tabela. O servidor também
+  assina `paymentReceived`: quando a soma pendente coincide exatamente com o
+  valor recebido, quita os consumos sem depender do aviso do totem.
 
 Consumos antigos recebem `pagou = FALSE` na migração. Se já houve pagamentos
 antes dessa mudança, confira os recibos e marque os consumos correspondentes
